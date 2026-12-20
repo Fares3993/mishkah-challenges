@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.almishkah.challenges'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.almishkah.challenges'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            // مفتاح التوقيع: يتقري من متغيرات البيئة (GitHub Secrets) أو من keystore.properties محلياً
+            def props = new Properties()
+            def f = rootProject.file('keystore.properties')
+            if (f.exists()) f.withInputStream { props.load(it) }
+            def ksPath = System.getenv('MISHKAH_KEYSTORE') ?: props['storeFile']
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv('MISHKAH_KEYSTORE_PASSWORD') ?: props['storePassword']
+                keyAlias System.getenv('MISHKAH_KEY_ALIAS') ?: props['keyAlias']
+                keyPassword System.getenv('MISHKAH_KEY_PASSWORD') ?: props['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release.storeFile ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
