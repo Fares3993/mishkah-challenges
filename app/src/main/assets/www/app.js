@@ -1,186 +1,221 @@
-/* تحديات المشكاة — منطق التطبيق كله */
+/* تحديات المشكاة — منطق التطبيق */
 (function () {
   'use strict';
 
-  // ---------- الإعدادات والتخزين ----------
+  // ريبو التطبيق على GitHub — منه بنعرف لو فيه نسخة جديدة
+  const RELEASES_API = 'https://api.github.com/repos/Fares3993/mishkah-challenges/releases/latest';
+
+  // ---------- أيقونات ----------
+  const I = {
+    trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+    scale: '<path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a4 4 0 0 0 6 0L5 7zM19 7l-3 7a4 4 0 0 0 6 0l-3-7z"/>',
+    search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+    book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z"/><path d="M4 19a2 2 0 0 1 2-2h13"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    back: '<path d="M9 6l6 6-6 6"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+    redo: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/>',
+    next: '<path d="M15 6l-6 6 6 6"/>',
+    crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/>',
+    src: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/>',
+    chev: '<path d="M15 6l-6 6 6 6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    flag: '<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>'
+  };
+  const ic = (n, cls) => '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + I[n] + '</svg>';
+
+  // ---------- التحديات ----------
   const TYPES = {
-    whowins: {
-      title: 'مين يكسب',
-      emoji: '🏆',
-      desc: 'سؤال وإجابة — اللي يجاوب صح ياخد نقطة واللي يغلط يتخصم منه',
-      bank: () => window.BANK_WHOWINS || []
-    },
-    truths: {
-      title: '٣ صح وواحدة غلط',
-      emoji: '⚖️',
-      desc: '٤ جمل، واحدة بس فيهم غلط — طلّعها وقول الصح',
-      bank: () => window.BANK_TRUTHS || []
-    },
-    whoami: {
-      title: 'مين أنا؟',
-      emoji: '🕵️',
-      desc: 'أدلة بتظهر واحدة ورا التانية لحد ما حد يعرف الشخصية',
-      bank: () => window.BANK_WHOAMI || []
-    }
+    whowins: { title: 'مين يكسب', icon: 'trophy', desc: 'سؤال وإجابة — صح بنقطة وغلط بخصم', bank: () => window.BANK_WHOWINS || [] },
+    truths: { title: '٣ صح وواحدة غلط', icon: 'scale', desc: '٤ جمل، طلّع الغلطة وصححها', bank: () => window.BANK_TRUTHS || [] },
+    whoami: { title: 'مين أنا؟', icon: 'search', desc: 'أدلة بتظهر واحد ورا التاني', bank: () => window.BANK_WHOAMI || [] }
+  };
+  const LEVELS = [
+    { key: 'سهل', cls: 'e', dots: 1 },
+    { key: 'متوسط', cls: 'm', dots: 2 },
+    { key: 'صعب', cls: 'h', dots: 3 }
+  ];
+  const lvlInfo = (k) => LEVELS.find((l) => l.key === k) || LEVELS[1];
+  const lvlBadge = (k) => {
+    const L = lvlInfo(k);
+    return '<span class="lvl ' + L.cls + '"><span class="dots">' + [1, 2, 3].map((n) => '<i class="' + (n <= L.dots ? '' : 'off') + '"></i>').join('') + '</span>' + L.key + '</span>';
   };
 
+  // ---------- التخزين ----------
   const store = {
     get(k, def) {
-      try { const v = localStorage.getItem('mishkah_' + k); return v == null ? def : JSON.parse(v); }
-      catch (e) { return def; }
+      try { const v = localStorage.getItem('mishkah_' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
     },
     set(k, v) { localStorage.setItem('mishkah_' + k, JSON.stringify(v)); }
   };
 
+  // الأسئلة اللي اتسألت: { id: وقت السؤال }
+  function asked(type) {
+    let m = store.get('asked_' + type, null);
+    if (!m) { // ترحيل من النسخة ١٫٠
+      m = {};
+      (store.get('used_' + type, []) || []).forEach((id) => { m[id] = 0; });
+      store.set('asked_' + type, m);
+    }
+    return m;
+  }
+  function setAsked(type, m) { store.set('asked_' + type, m); }
+  function remaining(type) {
+    const m = asked(type);
+    return TYPES[type].bank().filter((q) => !(q.id in m)).length;
+  }
+
+  // ---------- أدوات ----------
   const app = document.getElementById('app');
-  const esc = (s) => String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const toArabicNum = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const norm = (s) => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; }
+  function timeAgo(t) {
+    if (!t) return 'اتسأل قبل كده';
+    const d = Math.floor((Date.now() - t) / 86400000);
+    if (d <= 0) return 'اتسأل النهارده';
+    if (d === 1) return 'اتسأل امبارح';
+    if (d < 30) return 'اتسأل من ' + d + ' يوم';
+    return 'اتسأل ' + new Date(t).toLocaleDateString('ar-EG');
+  }
 
   let toastTimer;
   function toast(msg, ms) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.hidden = false;
+    let t = document.querySelector('.toast');
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.hidden = true; }, ms || 2600);
   }
 
-  function shuffle(a) {
-    const arr = a.slice();
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
+  let modalClose = null;
+  function confirmBox(msg, yes, no) {
+    return new Promise((resolve) => {
+      const w = document.createElement('div');
+      w.className = 'modal';
+      w.innerHTML = '<div class="box"><p>' + esc(msg) + '</p><div class="row"><button class="btn pri" data-y>' + esc(yes || 'أيوه') + '</button><button class="btn" data-n>' + esc(no || 'لأ') + '</button></div></div>';
+      document.body.appendChild(w);
+      const done = (v) => { w.remove(); modalClose = null; resolve(v); };
+      w.querySelector('[data-y]').onclick = () => done(true);
+      w.querySelector('[data-n]').onclick = () => done(false);
+      w.onclick = (e) => { if (e.target === w) done(false); };
+      modalClose = () => done(false);
+    });
   }
 
-  // ---------- الإنترنت (جوجل شيت) ----------
-  let cbCounter = 0;
-  const pending = {};
+  // ---------- جسر أندرويد ----------
+  const Bridge = window.AndroidBridge || null;
+  let cbN = 0; const pending = {};
   window.__httpCb = function (id, ok, body) {
-    const p = pending[id];
-    if (!p) return;
-    delete pending[id];
+    const p = pending[id]; if (!p) return; delete pending[id];
     ok ? p.resolve(body) : p.reject(new Error(body || 'network error'));
   };
-
   function httpGet(url) {
-    if (window.AndroidBridge && window.AndroidBridge.httpGet) {
+    if (Bridge && Bridge.httpGet) {
       return new Promise((resolve, reject) => {
-        const id = 'cb' + (++cbCounter);
-        pending[id] = { resolve, reject };
-        window.AndroidBridge.httpGet(url, id);
-        setTimeout(() => { if (pending[id]) { delete pending[id]; reject(new Error('timeout')); } }, 45000);
+        const id = 'cb' + (++cbN); pending[id] = { resolve, reject };
+        Bridge.httpGet(url, id);
+        setTimeout(() => { if (pending[id]) { delete pending[id]; reject(new Error('timeout')); } }, 30000);
       });
     }
-    return fetch(url, { redirect: 'follow' }).then((r) => {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.text();
-    });
+    return fetch(url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
   }
+  const appVersion = () => (Bridge && Bridge.appVersion ? Bridge.appVersion() : (window.APP_VERSION || '0'));
+  function openUrl(url) { if (Bridge && Bridge.openUrl) Bridge.openUrl(url); else window.open(url, '_blank'); }
 
-  function sheetUrl() { return (store.get('sheetUrl', '') || '').trim(); }
-  function withParams(url, params) {
-    const q = Object.keys(params).map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
-    return url + (url.indexOf('?') >= 0 ? '&' : '?') + q;
+  // ---------- التحديثات ----------
+  let update = null; // { version, url, notes }
+  const vnum = (v) => String(v || '0').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  function newer(a, b) {
+    const x = vnum(a), y = vnum(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+    return false;
   }
-
-  async function sheetCall(params) {
-    const txt = await httpGet(withParams(sheetUrl(), params));
-    let j;
-    try { j = JSON.parse(txt); } catch (e) { throw new Error('الرد مش JSON — اتأكد إن اللينك هو لينك الـ Web App وإن الوصول "Anyone"'); }
-    if (!j.ok) throw new Error(j.error || 'خطأ من جوجل شيت');
-    return j;
-  }
-
-  // ---------- مصدر الأسئلة ----------
-  function localNext(type) {
-    const bank = TYPES[type].bank();
-    if (!bank.length) throw new Error('مفيش أسئلة في البنك');
-    let used = store.get('used_' + type, []);
-    const usedSet = new Set(used);
-    let pool = bank.filter((q) => !usedSet.has(q.id));
-    let cycleReset = false;
-    if (!pool.length) { used = []; pool = bank; cycleReset = true; }
-    const q = pool[Math.floor(Math.random() * pool.length)];
-    used.push(q.id);
-    store.set('used_' + type, used);
-    return { q, remaining: pool.length - 1, total: bank.length, source: 'local', cycleReset };
-  }
-
-  async function nextQuestion(type) {
-    if (sheetUrl()) {
-      try {
-        const j = await sheetCall({ action: 'next', type });
-        return { q: j.question, remaining: j.remaining, total: j.total, source: 'sheet', cycleReset: j.cycleReset };
-      } catch (e) {
-        toast('مقدرتش أوصل لجوجل شيت (' + e.message + ') — جبت سؤال من البنك اللي جوه التطبيق', 4500);
-      }
+  async function checkUpdate(manual) {
+    try {
+      const j = JSON.parse(await httpGet(RELEASES_API));
+      const asset = (j.assets || []).find((a) => /\.apk$/i.test(a.name));
+      const version = String(j.tag_name || '').replace(/^v/i, '');
+      if (asset && newer(version, appVersion())) {
+        update = { version, url: asset.browser_download_url, notes: (j.body || '').split('\n').map((s) => s.trim()).filter(Boolean)[0] || '' };
+      } else update = null;
+      store.set('lastCheck', Date.now());
+      if (screen === 'home' || screen === 'settings') render();
+      if (manual) toast(update ? 'فيه نسخة جديدة ' + update.version + ' 🎉' : 'انت على آخر نسخة ✅');
+      return true;
+    } catch (e) {
+      if (manual) toast('مقدرتش أتأكد من التحديثات — اتأكد من النت');
+      return false;
     }
-    return localNext(type);
   }
+  function updateBanner() {
+    if (!update) return '';
+    return '<button class="update" id="updBtn"><span class="ic">' + ic('up') + '</span><span class="txt">نسخة جديدة متاحة (' + esc(update.version) + ')' +
+      (update.notes ? '<small>' + esc(update.notes) + '</small>' : '') + '</span><span class="go">تحديث</span></button>';
+  }
+  function bindUpdate() { const b = document.getElementById('updBtn'); if (b) b.onclick = () => openUrl(update.url); }
 
-  // ---------- مودال تأكيد ----------
-  function confirmBox(msg, yesText, noText) {
-    return new Promise((resolve) => {
-      const wrap = document.createElement('div');
-      wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:60;padding:20px';
-      wrap.innerHTML = '<div class="panel" style="max-width:420px;width:100%;margin:0">' +
-        '<p style="margin:0 0 14px;font-size:18px;font-weight:700">' + esc(msg) + '</p>' +
-        '<div style="display:flex;gap:10px"><button class="btn primary" style="flex:1" data-y>' + esc(yesText || 'أيوه') + '</button>' +
-        '<button class="btn" style="flex:1" data-n>' + esc(noText || 'لأ') + '</button></div></div>';
-      document.body.appendChild(wrap);
-      const done = (v) => { wrap.remove(); modalOpen = null; resolve(v); };
-      wrap.querySelector('[data-y]').onclick = () => done(true);
-      wrap.querySelector('[data-n]').onclick = () => done(false);
-      wrap.onclick = (e) => { if (e.target === wrap) done(false); };
-      modalOpen = () => done(false);
-    });
+  // ---------- اختيار السؤال (مخلوط بين الدرجات) ----------
+  function nextQuestion(type, levelMode, lastLevel) {
+    const bank = TYPES[type].bank();
+    if (!bank.length) throw new Error('مفيش أسئلة');
+    let m = asked(type);
+    const inMode = (q) => levelMode === 'mix' || q.level === levelMode;
+    let pool = bank.filter((q) => inMode(q) && !(q.id in m));
+    let cycleReset = false;
+    if (!pool.length) {
+      // خلصت — نرجّع الأسئلة (اللي في نفس الدرجة بس لو مختار درجة)
+      bank.forEach((q) => { if (inMode(q)) delete m[q.id]; });
+      pool = bank.filter(inMode);
+      cycleReset = true;
+    }
+    if (levelMode === 'mix') {
+      const lv = [...new Set(pool.map((q) => q.level))];
+      const options = lv.length > 1 ? lv.filter((l) => l !== lastLevel) : lv;
+      const L = pick(options);
+      pool = pool.filter((q) => q.level === L);
+    }
+    const q = pick(pool);
+    m[q.id] = Date.now();
+    setAsked(type, m);
+    return { q, cycleReset };
   }
-  let modalOpen = null;
 
   // ---------- التنقل ----------
-  let screen = 'home';
-  let setupType = null;
-  let game = null;
-
+  let screen = 'home', setupType = null, game = null, bankType = 'whowins', bankFrom = 'home';
   window.handleBack = function () {
-    if (modalOpen) { modalOpen(); return true; }
+    if (modalClose) { modalClose(); return true; }
     if (screen === 'home') return false;
     if (screen === 'game') { quitGame(); return true; }
-    if (screen === 'setup' || screen === 'settings' || screen === 'results') { go('home'); return true; }
-    return false;
+    if (screen === 'bank') { go(bankFrom); return true; }
+    go('home'); return true;
   };
-
   function go(s) { screen = s; render(); window.scrollTo(0, 0); }
-
   function render() {
-    if (screen === 'home') return renderHome();
-    if (screen === 'setup') return renderSetup();
-    if (screen === 'game') return renderGame();
-    if (screen === 'results') return renderResults();
-    if (screen === 'settings') return renderSettings();
+    ({ home: renderHome, setup: renderSetup, game: renderGame, results: renderResults, settings: renderSettings, bank: renderBank })[screen]();
   }
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
 
   // ---------- الرئيسية ----------
   function renderHome() {
-    const online = !!sheetUrl();
     app.innerHTML =
-      '<div class="hero"><img src="logo.jpg" alt="المشكاة"><p style="margin-top:10px">تحديات دينية — تحدي وهزار وفايدة</p></div>' +
-      '<div class="challenge-list">' +
-      Object.keys(TYPES).map((k) =>
-        '<button class="challenge" data-type="' + k + '"><span class="emoji">' + TYPES[k].emoji + '</span>' +
-        '<span><b>' + TYPES[k].title + '</b><small>' + TYPES[k].desc + '</small></span></button>').join('') +
-      '</div>' +
-      '<div class="home-actions"><button class="btn" id="settingsBtn">⚙️ الإعدادات وجوجل شيت</button></div>' +
-      '<div class="source-pill"><span class="dot ' + (online ? 'on' : '') + '"></span>' +
-      (online ? 'الأسئلة جاية من جوجل شيت' : 'الأسئلة من البنك اللي جوه التطبيق') + '</div>';
-
-    app.querySelectorAll('.challenge').forEach((b) => {
-      b.onclick = () => { setupType = b.dataset.type; go('setup'); };
-    });
-    document.getElementById('settingsBtn').onclick = () => go('settings');
+      '<div class="hero"><img src="logo.jpg" alt="المشكاة"><p>تحديات دينية — تحدي وهزار وفايدة</p></div>' +
+      updateBanner() +
+      '<div class="cards">' + Object.keys(TYPES).map((k) =>
+        '<button class="ch" data-type="' + k + '"><span class="ico">' + ic(TYPES[k].icon) + '</span>' +
+        '<span class="tx"><b>' + TYPES[k].title + '</b><small>' + TYPES[k].desc + '</small></span>' +
+        '<span class="cnt"><strong>' + remaining(k) + '</strong>فاضل</span></button>').join('') + '</div>' +
+      '<div class="spacer"></div>' +
+      '<div class="home-nav"><button class="btn" id="bankBtn">' + ic('book') + ' بنك الأسئلة</button><button class="btn" id="setBtn">' + ic('gear') + ' الإعدادات</button></div>';
+    app.querySelectorAll('.ch').forEach((b) => { b.onclick = () => { setupType = b.dataset.type; go('setup'); }; });
+    on('bankBtn', () => { bankFrom = 'home'; go('bank'); });
+    on('setBtn', () => go('settings'));
+    bindUpdate();
   }
 
   // ---------- تجهيز التحدي ----------
@@ -189,200 +224,144 @@
     const players = store.get('players', ['أنا', 'أخويا']);
     let selected = store.get('selected', players.slice(0, 2)).filter((p) => players.indexOf(p) >= 0);
     const count = store.get('count', 10);
+    const level = store.get('level', 'mix');
 
     app.innerHTML =
-      '<div class="topbar"><button class="icon-btn" id="back">→</button><h2>' + T.emoji + ' ' + T.title + '</h2></div>' +
-      '<div class="panel"><h3>مين بيلاعب مين؟</h3>' +
-      '<div class="chips" id="chips"></div>' +
-      '<div class="add-row"><input id="newName" placeholder="اسم لاعب جديد" maxlength="20"><button class="btn primary" id="addBtn">إضافة</button></div>' +
-      '<p class="hint">دوس على الاسم عشان تختاره. دوسة طويلة تمسحه من القائمة.</p></div>' +
-      '<div class="panel"><h3>عدد الأسئلة</h3><div class="seg" id="seg">' +
-      [5, 10, 15, 20, 30, 0].map((n) => '<button data-n="' + n + '" class="' + (n === count ? 'on' : '') + '">' + (n ? toArabicNum(n) : 'مفتوح') + '</button>').join('') +
-      '</div></div>' +
+      '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>' + T.title + '</h2></div>' +
+      '<div class="panel"><h3>مين بيلاعب مين؟</h3><div class="chips" id="chips"></div>' +
+      '<div class="add-row"><input id="newName" placeholder="اسم لاعب جديد" maxlength="20"><button class="btn pri sm" id="addBtn">' + ic('plus') + ' إضافة</button></div>' +
+      '<p class="hint">دوس على الاسم عشان تختاره — ودوسة طويلة تمسحه.</p></div>' +
+      '<div class="panel"><h3>عدد الأسئلة</h3><div class="seg" id="segCount">' +
+      [5, 10, 15, 20, 30, 0].map((n) => '<button data-v="' + n + '" class="' + (n === count ? 'on' : '') + '">' + (n || 'مفتوح') + '</button>').join('') + '</div></div>' +
+      '<div class="panel"><h3>الصعوبة</h3><div class="seg" id="segLevel">' +
+      [['mix', 'مخلوط']].concat(LEVELS.map((l) => [l.key, l.key])).map(([v, t]) => '<button data-v="' + v + '" class="' + (v === level ? 'on' : '') + '">' + t + '</button>').join('') +
+      '</div><p class="hint">"مخلوط" بيبدّل بين السهل والمتوسط والصعب بشكل عشوائي.</p></div>' +
       '<div class="spacer"></div>' +
-      '<button class="btn primary block" id="start" style="font-size:20px;min-height:58px">يلا نبدأ</button>';
+      '<button class="btn pri block" id="start" style="min-height:58px;font-size:19px">يلا نبدأ</button>';
 
     const chips = document.getElementById('chips');
-    function drawChips() {
-      chips.innerHTML = players.map((p) =>
-        '<button class="chip ' + (selected.indexOf(p) >= 0 ? 'on' : '') + '" data-p="' + esc(p) + '">' + esc(p) + '</button>').join('');
+    function draw() {
+      chips.innerHTML = players.map((p) => '<button class="chip ' + (selected.indexOf(p) >= 0 ? 'on' : '') + '" data-p="' + esc(p) + '">' + esc(p) + '</button>').join('');
       chips.querySelectorAll('.chip').forEach((c) => {
-        const name = c.dataset.p;
-        let pressTimer = null, longPressed = false;
-        c.addEventListener('touchstart', () => { longPressed = false; pressTimer = setTimeout(() => { longPressed = true; removePlayer(name); }, 650); }, { passive: true });
-        c.addEventListener('touchend', () => clearTimeout(pressTimer));
-        c.addEventListener('touchmove', () => clearTimeout(pressTimer), { passive: true });
-        c.addEventListener('contextmenu', (e) => { e.preventDefault(); removePlayer(name); });
+        const name = c.dataset.p; let t = null, long = false;
+        c.addEventListener('touchstart', () => { long = false; t = setTimeout(() => { long = true; remove(name); }, 650); }, { passive: true });
+        c.addEventListener('touchend', () => clearTimeout(t));
+        c.addEventListener('touchmove', () => clearTimeout(t), { passive: true });
+        c.addEventListener('contextmenu', (e) => { e.preventDefault(); remove(name); });
         c.onclick = () => {
-          if (longPressed) return;
+          if (long) return;
           const i = selected.indexOf(name);
-          if (i >= 0) selected.splice(i, 1); else selected.push(name);
-          store.set('selected', selected);
-          drawChips();
+          i >= 0 ? selected.splice(i, 1) : selected.push(name);
+          store.set('selected', selected); draw();
         };
       });
-      document.getElementById('start').disabled = selected.length < 1;
+      document.getElementById('start').disabled = !selected.length;
     }
-    async function removePlayer(name) {
+    async function remove(name) {
       if (!(await confirmBox('تمسح "' + name + '" من قائمة اللاعبين؟', 'امسح', 'لأ'))) return;
-      players.splice(players.indexOf(name), 1);
-      selected = selected.filter((p) => p !== name);
-      store.set('players', players); store.set('selected', selected);
-      drawChips();
+      players.splice(players.indexOf(name), 1); selected = selected.filter((p) => p !== name);
+      store.set('players', players); store.set('selected', selected); draw();
     }
-    function addPlayer() {
-      const inp = document.getElementById('newName');
-      const name = inp.value.trim();
+    function add() {
+      const inp = document.getElementById('newName'); const name = inp.value.trim();
       if (!name) return;
       if (players.indexOf(name) < 0) players.push(name);
       if (selected.indexOf(name) < 0) selected.push(name);
-      store.set('players', players); store.set('selected', selected);
-      inp.value = '';
-      drawChips();
+      store.set('players', players); store.set('selected', selected); inp.value = ''; draw();
     }
-    drawChips();
-    document.getElementById('addBtn').onclick = addPlayer;
-    document.getElementById('newName').onkeydown = (e) => { if (e.key === 'Enter') addPlayer(); };
-    document.getElementById('back').onclick = () => go('home');
-    document.querySelectorAll('#seg button').forEach((b) => {
-      b.onclick = () => {
-        store.set('count', +b.dataset.n);
-        document.querySelectorAll('#seg button').forEach((x) => x.classList.toggle('on', x === b));
-      };
+    draw();
+    on('addBtn', add);
+    document.getElementById('newName').onkeydown = (e) => { if (e.key === 'Enter') add(); };
+    on('back', () => go('home'));
+    ['segCount', 'segLevel'].forEach((id) => {
+      document.querySelectorAll('#' + id + ' button').forEach((b) => {
+        b.onclick = () => {
+          store.set(id === 'segCount' ? 'count' : 'level', id === 'segCount' ? +b.dataset.v : b.dataset.v);
+          document.querySelectorAll('#' + id + ' button').forEach((x) => x.classList.toggle('on', x === b));
+        };
+      });
     });
-    document.getElementById('start').onclick = () => {
-      if (!selected.length) return toast('اختار لاعب واحد على الأقل');
-      startGame(setupType, selected.slice(), store.get('count', 10));
-    };
+    on('start', () => startGame(setupType, selected.slice(), store.get('count', 10), store.get('level', 'mix')));
   }
 
   // ---------- اللعب ----------
-  function startGame(type, names, limit) {
-    game = {
-      type,
-      players: names.map((n) => ({ name: n, score: 0 })),
-      history: [],
-      limit,
-      asked: 0,
-      q: null,
-      revealed: false,
-      cluesShown: 1,
-      order: null,
-      loading: false,
-      info: null
-    };
-    go('game');
-    loadNext();
+  function startGame(type, names, limit, levelMode) {
+    game = { type, players: names.map((n) => ({ name: n, score: 0 })), history: [], limit, levelMode, asked: 0, q: null, revealed: false, clues: 1, order: null, lastLevel: null };
+    go('game'); loadNext();
   }
-
-  async function loadNext() {
-    if (game.limit && game.asked >= game.limit) { go('results'); return; }
-    game.loading = true;
-    game.revealed = false;
-    renderGame();
+  function loadNext() {
+    if (game.limit && game.asked >= game.limit) return go('results');
     try {
-      const r = await nextQuestion(game.type);
-      game.q = r.q;
-      game.info = r;
-      game.asked++;
-      game.cluesShown = 1;
-      game.order = game.type === 'truths'
-        ? shuffle([...(r.q.truths || []).map((t) => ({ text: t, lie: false })), { text: r.q.lie, lie: true }])
-        : null;
-      if (r.cycleReset) toast('خلصت كل أسئلة البنك — رجعنا من الأول 🔄', 3500);
-    } catch (e) {
-      toast('حصلت مشكلة: ' + e.message, 4000);
-    }
-    game.loading = false;
-    renderGame();
+      const r = nextQuestion(game.type, game.levelMode, game.lastLevel);
+      game.q = r.q; game.asked++; game.revealed = false; game.clues = 1; game.lastLevel = r.q.level;
+      game.order = game.type === 'truths' ? shuffle(r.q.truths.map((t) => ({ text: t, lie: false })).concat([{ text: r.q.lie, lie: true }])) : null;
+      if (r.cycleReset) toast('خلصت كل الأسئلة — رجعنا من الأول 🔄', 3500);
+    } catch (e) { toast('حصلت مشكلة: ' + e.message, 4000); }
+    renderGame(); window.scrollTo(0, 0);
   }
-
-  function score(i, d) {
-    game.players[i].score += d;
-    game.history.push({ i, d });
-    renderGame(i);
-  }
-
+  function score(i, d) { game.players[i].score += d; game.history.push({ i, d }); renderGame(i); }
   function undo() {
     const h = game.history.pop();
-    if (!h) return toast('مفيش حاجة ترجعها');
-    game.players[h.i].score -= h.d;
-    renderGame();
+    if (!h) return toast('مفيش نقط ترجعها');
+    game.players[h.i].score -= h.d; renderGame();
     toast('اتلغت آخر نقطة (' + game.players[h.i].name + ')');
   }
-
-  async function quitGame() {
-    if (await confirmBox('تنهي التحدي وتشوف النتيجة؟', 'أيوه، النتيجة', 'كمّل')) go('results');
-  }
+  async function quitGame() { if (await confirmBox('تنهي التحدي وتشوف النتيجة؟', 'أيوه، النتيجة', 'كمّل')) go('results'); }
 
   function renderGame(bumped) {
     if (!game) return go('home');
-    const g = game;
-    const T = TYPES[g.type];
+    const g = game, T = TYPES[g.type], q = g.q;
     const max = Math.max.apply(null, g.players.map((p) => p.score));
-    const someoneLeads = g.players.length > 1 && g.players.filter((p) => p.score === max).length === 1;
+    const leads = g.players.length > 1 && max > 0 && g.players.filter((p) => p.score === max).length === 1;
 
-    let board = '<div class="scoreboard">' + g.players.map((p, i) =>
-      '<div class="player ' + (someoneLeads && p.score === max ? 'leader' : '') + '">' +
-      '<div class="name">' + esc(p.name) + '</div>' +
-      '<div class="score ' + (p.score < 0 ? 'neg' : '') + (bumped === i ? ' bump' : '') + '">' + String(p.score).replace('-', '−') + '</div>' +
-      '<div class="acts"><button class="plus" data-i="' + i + '" data-d="1">+١</button><button class="minus" data-i="' + i + '" data-d="-1">−١</button></div>' +
-      '</div>').join('') + '</div>';
+    const board = '<div class="board">' + g.players.map((p, i) => {
+      const lead = leads && p.score === max;
+      return '<div class="pl ' + (lead ? 'lead' : '') + '"><div class="n">' + (lead ? ic('crown') : '') + esc(p.name) + '</div>' +
+        '<div class="s ltr ' + (p.score < 0 ? 'neg' : '') + (bumped === i ? ' bump' : '') + '">' + String(p.score).replace('-', '−') + '</div>' +
+        '<div class="a"><button class="plus" data-i="' + i + '" data-d="1">+1</button><button class="minus" data-i="' + i + '" data-d="-1">−1</button></div></div>';
+    }).join('') + '</div>';
 
-    const counter = g.limit ? ('سؤال ' + toArabicNum(g.asked) + ' من ' + toArabicNum(g.limit)) : ('سؤال ' + toArabicNum(g.asked));
-    let body = '';
-    let controls = '';
-
-    if (g.loading || !g.q) {
-      body = '<div class="qcard loading"><div style="text-align:center"><div class="spinner" style="margin:0 auto 10px"></div>بنجيب السؤال...</div></div>';
-    } else if (g.type === 'whowins') {
-      body = '<div class="qcard"><div class="qtext">' + esc(g.q.q) + '</div>' +
-        (g.revealed ? '<div class="answer"><span class="lbl">الإجابة</span>' + esc(g.q.a) + '</div>' + srcLine(g.q) : '') + '</div>';
-      controls = g.revealed
-        ? '<button class="btn primary" id="next">السؤال اللي بعده ←</button>'
-        : '<button class="btn primary" id="reveal">👁 اكشف الإجابة</button><button class="btn ghost" id="next">تخطّي</button>';
-    } else if (g.type === 'truths') {
-      body = '<div class="qcard"><div class="qmeta" style="margin-bottom:12px"><span>واحدة بس من دول غلط... هي أنهي؟</span></div><div class="stmts">' +
-        g.order.map((s, i) =>
-          '<div class="stmt ' + (g.revealed ? (s.lie ? 'lie' : 'truth') : '') + '"><span class="num">' + toArabicNum(i + 1) + '</span><span>' + esc(s.text) + '</span></div>').join('') +
-        '</div>' +
-        (g.revealed ? '<div class="answer fix"><span class="lbl">الصح</span>' + esc(g.q.fix) + '</div>' + srcLine(g.q) : '') + '</div>';
-      controls = g.revealed
-        ? '<button class="btn primary" id="next">السؤال اللي بعده ←</button>'
-        : '<button class="btn primary" id="reveal">👁 اكشف الغلط</button><button class="btn ghost" id="next">تخطّي</button>';
-    } else if (g.type === 'whoami') {
-      const clues = g.q.clues || [];
-      const shown = g.revealed ? clues.length : g.cluesShown;
-      body = '<div class="qcard"><div class="qmeta" style="margin-bottom:12px"><span>دليل ' + toArabicNum(Math.min(shown, clues.length)) + ' من ' + toArabicNum(clues.length) + '</span></div><div class="clues">' +
-        clues.slice(0, shown).map((c, i) => '<div class="clue"><span class="num">' + toArabicNum(i + 1) + '</span><span>' + esc(c) + '</span></div>').join('') +
-        '</div>' +
-        (g.revealed ? '<div class="answer"><span class="lbl">أنا...</span>' + esc(g.q.a) + '</div>' + srcLine(g.q) : '') + '</div>';
-      if (g.revealed) controls = '<button class="btn primary" id="next">السؤال اللي بعده ←</button>';
-      else controls = (shown < clues.length ? '<button class="btn primary" id="clue">💡 الدليل اللي بعده</button>' : '') +
-        '<button class="btn ' + (shown < clues.length ? '' : 'primary') + '" id="reveal">👁 اكشف الإجابة</button>';
+    let body = '', ctrl = '';
+    if (!q) body = '<div class="qc loading"><div class="spinner"></div></div>';
+    else {
+      const head = '<div class="qhead">' + lvlBadge(q.level) + (q.cat ? '<span class="tag">' + esc(q.cat) + '</span>' : '') +
+        (g.type === 'whoami' && !g.revealed ? '<span class="tip">دليل ' + g.clues + ' من ' + q.clues.length + '</span>' : '') +
+        (g.type === 'truths' && !g.revealed ? '<span class="tip">واحدة بس غلط</span>' : '') + '</div>';
+      const src = q.src ? '<div class="src">' + ic('src') + '<span>' + esc(q.src) + '</span></div>' : '';
+      if (g.type === 'whowins') {
+        body = '<div class="qc">' + head + '<div class="qt">' + esc(q.q) + '</div>' +
+          (g.revealed ? '<div class="ans"><small>الإجابة</small><b>' + esc(q.a) + '</b></div>' + src : '') + '</div>';
+      } else if (g.type === 'truths') {
+        body = '<div class="qc">' + head + '<div class="stmts">' + g.order.map((s, i) =>
+          '<div class="stmt ' + (g.revealed ? (s.lie ? 'lie' : 'truth') : '') + '"><span class="num">' + (i + 1) + '</span><span>' + esc(s.text) + '</span></div>').join('') + '</div>' +
+          (g.revealed ? '<div class="ans"><small>الصح</small><b>' + esc(q.fix) + '</b></div>' + src : '') + '</div>';
+      } else {
+        const shown = g.revealed ? q.clues.length : g.clues;
+        body = '<div class="qc">' + head + '<div class="clues">' + q.clues.slice(0, shown).map((c, i) =>
+          '<div class="clue"><span class="num">' + (i + 1) + '</span><span>' + esc(c) + '</span></div>').join('') + '</div>' +
+          (g.revealed ? '<div class="ans"><small>أنا...</small><b>' + esc(q.a) + '</b></div>' + src : '') + '</div>';
+      }
+      if (g.revealed) ctrl = '<button class="btn pri" id="next">السؤال اللي بعده ' + ic('next') + '</button>';
+      else if (g.type === 'whoami' && g.clues < q.clues.length) ctrl = '<button class="btn pri" id="clue">' + ic('bulb') + ' الدليل اللي بعده</button><button class="btn" id="reveal">' + ic('eye') + ' اكشف</button>';
+      else ctrl = '<button class="btn pri" id="reveal">' + ic('eye') + (g.type === 'truths' ? ' اكشف الغلط' : ' اكشف الإجابة') + '</button><button class="btn ghost" id="next">تخطّي</button>';
     }
 
+    const prog = g.limit ? '<span class="pill ltr">' + g.asked + ' / ' + g.limit + '</span>' : '<span class="pill">سؤال ' + g.asked + '</span>';
     app.innerHTML =
-      '<div class="topbar"><button class="icon-btn" id="quit">✕</button><h2>' + T.emoji + ' ' + T.title + '</h2></div>' +
-      board +
-      '<div class="qmeta"><span>' + counter + '</span>' + (g.q && !g.loading && g.q.cat ? '<span class="tag">' + esc(g.q.cat) + '</span>' : '') + '</div>' +
-      body +
-      '<div class="controls">' + controls + '</div>' +
+      '<div class="topbar"><button class="ib" id="quit">' + ic('x') + '</button><h2>' + T.title + '</h2>' + prog + '</div>' +
+      (g.limit ? '<div class="bar"><i style="width:' + Math.round(100 * g.asked / g.limit) + '%"></i></div>' : '') +
+      board + body +
+      '<div class="ctrl">' + ctrl + '</div>' +
       '<div class="spacer"></div>' +
-      '<div class="footer-row"><button class="btn" id="undo">↶ تراجع عن آخر نقطة</button><button class="btn danger" id="end">إنهاء التحدي</button></div>';
+      '<div class="footer-row"><button class="btn" id="undo">' + ic('undo') + ' تراجع</button><button class="btn danger" id="end">' + ic('flag') + ' إنهاء</button></div>';
 
-    app.querySelectorAll('.acts button').forEach((b) => { b.onclick = () => score(+b.dataset.i, +b.dataset.d); });
-    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+    app.querySelectorAll('.pl .a button').forEach((b) => { b.onclick = () => score(+b.dataset.i, +b.dataset.d); });
     on('reveal', () => { g.revealed = true; renderGame(); });
-    on('clue', () => { g.cluesShown++; renderGame(); });
-    on('next', () => loadNext());
+    on('clue', () => { g.clues++; renderGame(); });
+    on('next', loadNext);
     on('undo', undo);
     on('end', quitGame);
     on('quit', quitGame);
-  }
-
-  function srcLine(q) {
-    return q.src ? '<div class="src">📖 المصدر: ' + esc(q.src) + '</div>' : '';
   }
 
   // ---------- النتيجة ----------
@@ -392,68 +371,114 @@
     const top = ranked[0];
     const tie = ranked.length > 1 && ranked[1].score === top.score;
     app.innerHTML =
-      '<div class="winner"><div class="trophy">' + (tie ? '🤝' : '🏆') + '</div>' +
-      '<h1>' + (tie ? 'تعادل!' : esc(top.name)) + '</h1><p>' + (tie ? 'محدش كسب المرة دي' : 'كسب التحدي') + '</p></div>' +
+      '<div class="winner"><div class="trophy">' + ic(tie ? 'scale' : 'trophy') + '</div><h1>' + (tie ? 'تعادل!' : esc(top.name)) + '</h1><p>' + (tie ? 'محدش كسب المرة دي' : 'كسب التحدي 🎉') + '</p></div>' +
       '<div class="panel">' + ranked.map((p, i) =>
-        '<div class="rank ' + (i === 0 && !tie ? 'first' : '') + '"><span class="pos">' + toArabicNum(i + 1) + '</span><span class="nm">' + esc(p.name) +
-        '</span><span class="pts">' + String(p.score).replace('-', '−') + '</span></div>').join('') +
-      '<p class="hint">اتسأل ' + toArabicNum(game.asked) + ' سؤال في ' + TYPES[game.type].title + '</p></div>' +
+        '<div class="rank ' + (i === 0 && !tie ? 'first' : '') + '"><span class="pos">' + (i + 1) + '</span><span class="nm">' + esc(p.name) + '</span><span class="pts ltr">' + String(p.score).replace('-', '−') + '</span></div>').join('') +
+      '<p class="hint">اتسأل ' + game.asked + ' سؤال في ' + TYPES[game.type].title + '</p></div>' +
       '<div class="spacer"></div>' +
-      '<div class="controls"><button class="btn primary" id="again">نلعب تاني</button><button class="btn" id="home">الرئيسية</button></div>';
-    document.getElementById('again').onclick = () => startGame(game.type, game.players.map((p) => p.name), game.limit);
-    document.getElementById('home').onclick = () => go('home');
+      '<div class="ctrl"><button class="btn pri" id="again">' + ic('redo') + ' نلعب تاني</button><button class="btn" id="home">الرئيسية</button></div>';
+    on('again', () => startGame(game.type, game.players.map((p) => p.name), game.limit, game.levelMode));
+    on('home', () => go('home'));
+  }
+
+  // ---------- بنك الأسئلة ----------
+  let bankFilter = 'all', bankQuery = '', bankLimit = 60, bankOpen = {};
+  function itemText(type, q) {
+    if (type === 'whowins') return q.q + ' ' + q.a;
+    if (type === 'truths') return q.truths.join(' ') + ' ' + q.lie + ' ' + q.fix;
+    return q.a + ' ' + q.clues.join(' ');
+  }
+  function renderBank() {
+    const type = bankType, bank = TYPES[type].bank(), m = asked(type);
+    const nAsked = bank.filter((q) => q.id in m).length;
+    let list = bank;
+    if (bankFilter === 'asked') list = list.filter((q) => q.id in m).sort((a, b) => (m[b.id] || 0) - (m[a.id] || 0));
+    else if (bankFilter !== 'all') list = list.filter((q) => q.level === bankFilter);
+    if (bankQuery) { const nq = norm(bankQuery); list = list.filter((q) => norm(itemText(type, q)).indexOf(nq) >= 0); }
+    const total = list.length;
+    list = list.slice(0, bankLimit);
+
+    const item = (q) => {
+      const isAsked = q.id in m, L = lvlInfo(q.level), open = bankOpen[q.id];
+      let title, ans, more = '';
+      if (type === 'whowins') { title = q.q; ans = '<div class="an">' + esc(q.a) + '</div>'; }
+      else if (type === 'truths') {
+        title = q.lie; ans = '<div class="an bad">✗ غلط — الصح: ' + esc(q.fix) + '</div>';
+        if (open) more = q.truths.map((t) => '<div class="ln"><span>✓</span><span>' + esc(t) + '</span></div>').join('');
+      } else {
+        title = q.a; ans = '<div class="an">' + esc(q.clues[q.clues.length - 1]) + '</div>';
+        if (open) more = q.clues.map((c, i) => '<div class="ln"><span>' + (i + 1) + '</span><span>' + esc(c) + '</span></div>').join('');
+      }
+      if (open && q.src) more += '<div class="ln"><span>📖</span><span class="muted">' + esc(q.src) + '</span></div>';
+      return '<div class="it ' + (isAsked ? 'asked' : '') + '" data-id="' + q.id + '"><div class="top"><span class="dot ' + L.cls + '"></span><span class="q">' + esc(title) + '</span></div>' + ans +
+        (more ? '<div class="more">' + more + '</div>' : '') +
+        '<div class="meta"><span>' + (isAsked ? '<span class="asked-tag">' + timeAgo(m[q.id]) + '</span>' : L.key + ' · ' + esc(q.cat)) + '</span>' +
+        (isAsked ? '<button class="rb" data-reset="' + q.id + '">' + ic('redo') + ' رجّعه</button>' : '') + '</div></div>';
+    };
+
+    app.innerHTML =
+      '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>بنك الأسئلة</h2></div>' +
+      '<div class="tabs">' + Object.keys(TYPES).map((k) => '<button data-t="' + k + '" class="' + (k === type ? 'on' : '') + '">' + TYPES[k].title + '</button>').join('') + '</div>' +
+      '<div class="stats"><div><b>' + bank.length + '</b>الكل</div><div><b>' + (bank.length - nAsked) + '</b>فاضل</div><div><b>' + nAsked + '</b>اتسأل</div></div>' +
+      '<div class="seg" id="flt">' + [['all', 'الكل']].concat(LEVELS.map((l) => [l.key, l.key])).concat([['asked', 'اتسأل']]).map(([v, t]) =>
+        '<button data-v="' + v + '" class="' + (v === bankFilter ? 'on' : '') + '">' + t + '</button>').join('') + '</div>' +
+      '<div class="search">' + ic('search') + '<input id="q" placeholder="ابحث في الأسئلة..." value="' + esc(bankQuery) + '"></div>' +
+      (bankFilter === 'asked' && nAsked ? '<button class="btn sm block" id="resetAll" style="margin-bottom:10px">' + ic('redo') + ' رجّع كل الأسئلة اللي اتسألت (' + nAsked + ')</button>' : '') +
+      '<div class="list">' + (list.length ? list.map(item).join('') : '<div class="empty">مفيش أسئلة هنا</div>') + '</div>' +
+      (total > bankLimit ? '<button class="btn block load-more" id="more">عرض المزيد (' + (total - bankLimit) + ')</button>' : '');
+
+    on('back', () => go(bankFrom));
+    app.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { bankType = b.dataset.t; bankLimit = 60; bankOpen = {}; renderBank(); }; });
+    app.querySelectorAll('#flt button').forEach((b) => { b.onclick = () => { bankFilter = b.dataset.v; bankLimit = 60; renderBank(); }; });
+    const qi = document.getElementById('q');
+    let tm;
+    qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { bankQuery = qi.value.trim(); bankLimit = 60; renderBank(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+    on('more', () => { bankLimit += 100; renderBank(); });
+    on('resetAll', async () => {
+      if (!(await confirmBox('ترجّع كل الأسئلة اللي اتسألت في "' + TYPES[type].title + '" كأنها متسألتش؟', 'رجّعهم', 'لأ'))) return;
+      setAsked(type, {}); renderBank(); toast('رجعوا كلهم ✅');
+    });
+    app.querySelectorAll('.it').forEach((el) => {
+      el.onclick = (e) => {
+        const r = e.target.closest('[data-reset]');
+        if (r) {
+          const mm = asked(type); delete mm[r.dataset.reset]; setAsked(type, mm);
+          toast('السؤال رجع للأسئلة اللي متسألتش'); renderBank(); return;
+        }
+        if (type === 'whowins') return;
+        bankOpen[el.dataset.id] = !bankOpen[el.dataset.id]; renderBank();
+      };
+    });
   }
 
   // ---------- الإعدادات ----------
   function renderSettings() {
-    const url = sheetUrl();
-    const localStats = Object.keys(TYPES).map((k) => {
-      const total = TYPES[k].bank().length;
-      const used = Math.min(store.get('used_' + k, []).length, total);
-      return '<div class="stat"><b>' + toArabicNum(total - used) + '</b><span>' + TYPES[k].title + '<br>فاضل من ' + toArabicNum(total) + '</span></div>';
-    }).join('');
-
+    const last = store.get('lastCheck', 0);
     app.innerHTML =
-      '<div class="topbar"><button class="icon-btn" id="back">→</button><h2>⚙️ الإعدادات</h2></div>' +
-      '<div class="panel"><h3>ربط جوجل شيت</h3>' +
-      '<p class="hint" style="margin:0 0 10px">حط لينك الـ Web App اللي طلع من Apps Script (بيبدأ بـ https://script.google.com/macros/s/...). سيبه فاضي عشان تستخدم الأسئلة اللي جوه التطبيق.</p>' +
-      '<input id="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(url) + '">' +
-      '<div class="controls"><button class="btn primary" id="save">حفظ</button><button class="btn" id="test">اختبار الاتصال</button></div>' +
-      '<div id="sheetStats"></div></div>' +
-      '<div class="panel"><h3>البنك اللي جوه التطبيق</h3><p class="hint" style="margin:0">ده اللي بيتستخدم لو مفيش لينك جوجل شيت أو مفيش نت. الأسئلة اللي اتسألت مبتتكررش لحد ما البنك يخلص.</p>' +
-      '<div class="stats">' + localStats + '</div>' +
-      '<div class="controls"><button class="btn danger" id="resetLocal">ابدأ البنك المحلي من الأول</button></div></div>' +
-      '<p class="hint" style="text-align:center">تحديات المشكاة — الإصدار ١٫٠</p>';
-
-    document.getElementById('back').onclick = () => go('home');
-    document.getElementById('save').onclick = () => {
-      store.set('sheetUrl', document.getElementById('url').value.trim());
-      toast(sheetUrl() ? 'اتحفظ ✅ — الأسئلة هتيجي من جوجل شيت' : 'اتحفظ — هنستخدم البنك اللي جوه التطبيق');
-    };
-    document.getElementById('test').onclick = async () => {
-      const v = document.getElementById('url').value.trim();
-      if (!v) return toast('حط اللينك الأول');
-      store.set('sheetUrl', v);
-      const box = document.getElementById('sheetStats');
-      box.innerHTML = '<div class="loading" style="min-height:80px"><div class="spinner"></div></div>';
-      try {
-        const j = await sheetCall({ action: 'stats' });
-        box.innerHTML = '<p class="hint" style="color:#8BF0B8">✅ متوصل بجوجل شيت</p><div class="stats">' +
-          Object.keys(TYPES).map((k) => {
-            const s = (j.stats || {})[k] || { total: 0, remaining: 0 };
-            return '<div class="stat"><b>' + toArabicNum(s.remaining) + '</b><span>' + TYPES[k].title + '<br>فاضل من ' + toArabicNum(s.total) + '</span></div>';
-          }).join('') + '</div>';
-      } catch (e) {
-        box.innerHTML = '<p class="hint" style="color:#FFB3AC">❌ ' + esc(e.message) + '</p>';
-      }
-    };
-    document.getElementById('resetLocal').onclick = async () => {
-      if (!(await confirmBox('ترجّع كل أسئلة البنك المحلي كأنها متسألتش؟', 'أيوه', 'لأ'))) return;
-      Object.keys(TYPES).forEach((k) => store.set('used_' + k, []));
-      renderSettings();
-      toast('رجعنا من الأول');
-    };
+      '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>الإعدادات</h2></div>' +
+      '<div class="panel"><h3>' + ic('book') + ' بنك الأسئلة</h3>' +
+      Object.keys(TYPES).map((k) => {
+        const n = TYPES[k].bank().length, r = remaining(k);
+        return '<button class="row-link" data-type="' + k + '"><span class="ico">' + ic(TYPES[k].icon) + '</span><span class="tx"><b>' + TYPES[k].title + '</b><small>' + n + ' سؤال — فاضل ' + r + ' متسألوش</small></span><span class="chev">' + ic('chev') + '</span></button>';
+      }).join('') +
+      '<p class="hint">دوس على أي تحدي عشان تشوف كل الأسئلة بإجاباتها، وترجّع اللي اتسأل.</p></div>' +
+      '<div class="panel"><h3>' + ic('up') + ' التحديثات</h3>' +
+      '<div class="ver"><span class="muted">النسخة اللي عندك</span><b class="ltr">' + esc(appVersion()) + '</b></div>' +
+      updateBanner() +
+      '<button class="btn block" id="chk" style="margin-top:12px">' + ic('redo') + ' اتأكد من وجود تحديث</button>' +
+      '<p class="hint">' + (last ? 'آخر مرة اتأكدنا: ' + new Date(last).toLocaleString('ar-EG') : 'التطبيق بيتأكد لوحده كل ما تفتحه.') + '</p></div>' +
+      '<div class="panel"><h3>' + ic('redo') + ' البداية من الأول</h3><button class="btn danger block" id="resetAll">رجّع كل الأسئلة في التحديات التلاتة</button></div>' +
+      '<p class="hint" style="text-align:center">تحديات المشكاة</p>';
+    on('back', () => go('home'));
+    app.querySelectorAll('.row-link').forEach((b) => { b.onclick = () => { bankType = b.dataset.type; bankFilter = 'all'; bankQuery = ''; bankLimit = 60; bankFrom = 'settings'; go('bank'); }; });
+    on('chk', () => { const b = document.getElementById('chk'); b.disabled = true; checkUpdate(true).finally(() => { if (screen === 'settings') renderSettings(); }); });
+    on('resetAll', async () => {
+      if (!(await confirmBox('ترجّع كل الأسئلة في التحديات التلاتة كأنها متسألتش؟', 'أيوه', 'لأ'))) return;
+      Object.keys(TYPES).forEach((k) => setAsked(k, {})); renderSettings(); toast('رجعنا من الأول ✅');
+    });
+    bindUpdate();
   }
 
   render();
+  setTimeout(() => checkUpdate(false), 800);
 })();

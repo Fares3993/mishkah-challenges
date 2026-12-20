@@ -102,17 +102,37 @@ public class MainActivity extends Activity {
 
     private class Bridge {
         @JavascriptInterface
+        public String appVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "0";
+            }
+        }
+
+        @JavascriptInterface
+        public void openUrl(final String url) {
+            if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return;
+            main.post(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface
         public void httpGet(final String url, final String cbId) {
             new Thread(() -> {
                 HttpURLConnection c = null;
                 try {
                     String current = url;
-                    // جوجل Apps Script بيعمل redirect؛ بنتابعه يدوي
                     for (int i = 0; i < 5; i++) {
                         c = (HttpURLConnection) new URL(current).openConnection();
                         c.setInstanceFollowRedirects(false);
                         c.setConnectTimeout(15000);
                         c.setReadTimeout(30000);
+                        c.setRequestProperty("User-Agent", "MishkahChallenges-Android");
+                        c.setRequestProperty("Accept", "application/vnd.github+json");
                         int code = c.getResponseCode();
                         if (code >= 300 && code < 400) {
                             String loc = c.getHeaderField("Location");

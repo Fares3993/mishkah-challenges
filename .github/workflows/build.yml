@@ -25,9 +25,7 @@ jobs:
           python-version: '3.12'
 
       - name: Rebuild question data
-        run: |
-          pip install openpyxl
-          python tools/build_data.py
+        run: python tools/build_data.py
 
       - name: Decode signing key (if configured)
         env:
