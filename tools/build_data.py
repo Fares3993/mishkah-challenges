@@ -20,8 +20,9 @@ OUT_JS = ROOT / "app/src/main/assets/www/data"
 
 
 def read_rows(pattern, nfields):
+    # الملف الأساسي الأول، وبعده ملفات الزيادة (*_more_*.txt) بالترتيب — عشان أرقام الأسئلة القديمة متتغيرش
     rows = []
-    for f in sorted(Q.glob(pattern)):
+    for f in sorted(Q.glob(pattern)) + sorted(Q.glob(pattern.replace(".txt", "_more_*.txt"))):
         for n, line in enumerate(f.read_text(encoding="utf8").splitlines(), 1):
             line = line.strip()
             if not line or line.startswith("#"):
