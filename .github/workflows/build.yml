@@ -34,6 +34,7 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mishkah.jks"
             echo "MISHKAH_KEYSTORE=$RUNNER_TEMP/mishkah.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=1" >> "$GITHUB_ENV"
           else
             echo "No signing key secret — building with the debug key."
           fi
@@ -54,7 +55,8 @@ jobs:
           path: Mishkah-Challenges.apk
 
       - name: Publish release (on tags)
-        if: startsWith(github.ref, 'refs/tags/v')
+        # بننشر بس لو الـ APK متوقّع بالمفتاح الحقيقي — غير كده التحديث مش هيتثبت فوق القديم
+        if: startsWith(github.ref, 'refs/tags/v') && env.SIGNED == '1'
         uses: softprops/action-gh-release@v2
         with:
           files: Mishkah-Challenges.apk
