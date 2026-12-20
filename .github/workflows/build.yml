@@ -54,9 +54,28 @@ jobs:
           name: Mishkah-Challenges-apk
           path: Mishkah-Challenges.apk
 
-      - name: Publish release (on tags)
-        # بننشر بس لو الـ APK متوقّع بالمفتاح الحقيقي — غير كده التحديث مش هيتثبت فوق القديم
-        if: startsWith(github.ref, 'refs/tags/v') && env.SIGNED == '1'
+      - name: Check if this version is new
+        if: env.SIGNED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -oP "versionName\s+'\K[^']+" app/build.gradle)
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          if gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$VER already released."
+          else
+            echo "NEW_RELEASE=1" >> "$GITHUB_ENV"
+            # أول سطر في رسالة الـ commit هو اللي بيظهر في شريط التحديث
+            git log -1 --format=%s > notes.txt
+          fi
+
+      # بننشر لوحدنا لما رقم النسخة في app/build.gradle يزيد، وبس لو الـ APK متوقّع بالمفتاح الحقيقي
+      - name: Publish release
+        if: env.NEW_RELEASE == '1'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VER }}
+          name: النسخة ${{ env.VER }}
+          body_path: notes.txt
+          target_commitish: ${{ github.sha }}
           files: Mishkah-Challenges.apk

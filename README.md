@@ -30,11 +30,8 @@ python tools/build_data.py
 
 ## نزول نسخة جديدة (تحديث)
 1. زوّد `versionCode` و `versionName` في `app/build.gradle`.
-2. اعمل tag بنفس الرقم واعمله push:
-   ```bash
-   git tag v1.2 && git push origin v1.2
-   ```
-3. GitHub Actions هيبني الـ APK ويحطه في Release، والتطبيقات المتثبتة هتشوف إن فيه تحديث.
+2. اعمل commit و push على `main` — أول سطر في رسالة الـ commit هو اللي هيظهر في شريط التحديث.
+3. GitHub Actions هيبني الـ APK ويعمل Release باسم `v<رقم النسخة>` لوحده، والتطبيقات المتثبتة هتشوف إن فيه تحديث.
 
 > عشان التحديث يتثبت فوق القديم لازم الـ APK يتوقّع بنفس المفتاح — المفتاح متخزن في Secrets الريبو
 > (`MISHKAH_KEYSTORE_BASE64`, `MISHKAH_KEYSTORE_PASSWORD`, `MISHKAH_KEY_ALIAS`, `MISHKAH_KEY_PASSWORD`) ومش موجود في الكود.
