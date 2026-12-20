@@ -19,10 +19,11 @@ OUT_JS = ROOT / "app/src/main/assets/www/data"
 
 
 
-def read_rows(pattern, nfields):
+def read_rows(pattern, nfields, more=True):
     # الملف الأساسي الأول، وبعده ملفات الزيادة (*_more_*.txt) بالترتيب — عشان أرقام الأسئلة القديمة متتغيرش
     rows = []
-    for f in sorted(Q.glob(pattern)) + sorted(Q.glob(pattern.replace(".txt", "_more_*.txt"))):
+    files = sorted(Q.glob(pattern)) + (sorted(Q.glob(pattern.replace(".txt", "_more_*.txt"))) if more else [])
+    for f in files:
         for n, line in enumerate(f.read_text(encoding="utf8").splitlines(), 1):
             line = line.strip()
             if not line or line.startswith("#"):
@@ -50,10 +51,12 @@ def check_dupes(items, key, label):
 
 
 # ---------- مين يكسب ----------
+WHOWINS_FILES = ["whowins_quran.txt", "whowins_prophets.txt", "whowins_seerah.txt", "whowins_general.txt"]
 whowins = []
 for i, (cat, level, q, a, src) in enumerate(
-        [r for f in ["whowins_quran.txt", "whowins_prophets.txt", "whowins_seerah.txt", "whowins_general.txt"]
-         for r in read_rows(f, 5)], 1):
+        # الملفات الأساسية الأربعة الأول (W0001–W0580 زي نسخة 1.1)، وبعدين كل ملفات الزيادة في الآخر
+        [r for f in WHOWINS_FILES for r in read_rows(f, 5, more=False)]
+        + [r for f in WHOWINS_FILES for r in read_rows(f.replace(".txt", "_more_*.txt"), 5, more=False)], 1):
     whowins.append({"id": f"W{i:04d}", "q": q, "a": a, "cat": cat, "level": level, "src": src})
 check_dupes(whowins, lambda x: x["q"], "مين يكسب")
 
@@ -68,6 +71,20 @@ whoami = []
 for i, (cat, level, ans, c1, c2, c3, c4, c5, src) in enumerate(read_rows("whoami.txt", 9), 1):
     whoami.append({"id": f"A{i:04d}", "a": ans, "clues": [c1, c2, c3, c4, c5], "cat": cat, "level": level, "src": src})
 check_dupes(whoami, lambda x: x["a"], "مين أنا")
+
+# ---------- حماية أرقام الأسئلة ----------
+# questions/ids.lock فيه رقم كل سؤال اتنشر. لو رقم قديم بقى بيشاور على سؤال تاني، البناء يقف
+# عشان الأسئلة اللي اتسألت عند الناس متتلخبطش بعد التحديث.
+LOCK = Q / "ids.lock"
+cur = {x["id"]: norm(x.get("q") or x.get("lie") or x.get("a")) for x in whowins + truths + whoami}
+if LOCK.exists():
+    old = json.loads(LOCK.read_text(encoding="utf8"))
+    broken = [i for i, k in old.items() if cur.get(i) != k]
+    if broken:
+        sys.exit(f"❌ أرقام أسئلة قديمة اتغيرت ({len(broken)}): {broken[:10]} — ضيف الأسئلة الجديدة في ملفات _more_ في الآخر بس")
+    old.update({i: k for i, k in cur.items() if i not in old})
+    cur = old
+LOCK.write_text(json.dumps(cur, ensure_ascii=False, indent=0, sort_keys=True), encoding="utf8")
 
 # ---------- ملفات التطبيق ----------
 OUT_JS.mkdir(parents=True, exist_ok=True)
