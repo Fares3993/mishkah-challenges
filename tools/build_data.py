@@ -72,11 +72,27 @@ for i, (cat, level, ans, c1, c2, c3, c4, c5, src) in enumerate(read_rows("whoami
     whoami.append({"id": f"A{i:04d}", "a": ans, "clues": [c1, c2, c3, c4, c5], "cat": cat, "level": level, "src": src})
 check_dupes(whoami, lambda x: x["a"], "مين أنا")
 
+# ---------- مين الغريب؟ ----------
+odd = []
+for i, (cat, level, i1, i2, i3, odd_one, reason, src) in enumerate(read_rows("odd.txt", 8), 1):
+    odd.append({"id": f"D{i:04d}", "items": [i1, i2, i3], "odd": odd_one, "reason": reason, "cat": cat, "level": level, "src": src})
+check_dupes(odd, lambda x: "".join(sorted(x["items"])) + x["odd"], "مين الغريب")
+
+# ---------- إيه اللي يجمعهم؟ ----------
+link = []
+for i, (cat, level, c1, c2, c3, ans, explain, src) in enumerate(read_rows("link.txt", 8), 1):
+    link.append({"id": f"L{i:04d}", "clues": [c1, c2, c3], "a": ans, "explain": explain, "cat": cat, "level": level, "src": src})
+check_dupes(link, lambda x: "".join(x["clues"]), "إيه اللي يجمعهم")
+
 # ---------- حماية أرقام الأسئلة ----------
 # questions/ids.lock فيه رقم كل سؤال اتنشر. لو رقم قديم بقى بيشاور على سؤال تاني، البناء يقف
 # عشان الأسئلة اللي اتسألت عند الناس متتلخبطش بعد التحديث.
 LOCK = Q / "ids.lock"
-cur = {x["id"]: norm(x.get("q") or x.get("lie") or x.get("a")) for x in whowins + truths + whoami}
+def lock_key(x):
+    if "items" in x: return norm("".join(x["items"]) + x["odd"])
+    if x["id"][0] == "L": return norm("".join(x["clues"]))
+    return norm(x.get("q") or x.get("lie") or x.get("a"))
+cur = {x["id"]: lock_key(x) for x in whowins + truths + whoami + odd + link}
 if LOCK.exists():
     old = json.loads(LOCK.read_text(encoding="utf8"))
     broken = [i for i, k in old.items() if cur.get(i) != k]
@@ -88,15 +104,16 @@ LOCK.write_text(json.dumps(cur, ensure_ascii=False, indent=0, sort_keys=True), e
 
 # ---------- ملفات التطبيق ----------
 OUT_JS.mkdir(parents=True, exist_ok=True)
-for name, var, data in [("whowins", "BANK_WHOWINS", whowins), ("truths", "BANK_TRUTHS", truths), ("whoami", "BANK_WHOAMI", whoami)]:
+for name, var, data in [("whowins", "BANK_WHOWINS", whowins), ("truths", "BANK_TRUTHS", truths), ("whoami", "BANK_WHOAMI", whoami),
+                         ("odd", "BANK_ODD", odd), ("link", "BANK_LINK", link)]:
     (OUT_JS / f"{name}.js").write_text(
         f"// اتعمل أوتوماتيك من questions/ بـ tools/build_data.py — متعدلش هنا\nwindow.{var} = "
         + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf8")
 
 LEVELS = {"سهل", "متوسط", "صعب"}
-for name, data in [("مين يكسب", whowins), ("صح وغلط", truths), ("مين أنا", whoami)]:
+for name, data in [("مين يكسب", whowins), ("صح وغلط", truths), ("مين أنا", whoami), ("مين الغريب", odd), ("إيه اللي يجمعهم", link)]:
     bad = [x["id"] for x in data if x["level"] not in LEVELS]
     if bad:
         sys.exit(f"❌ درجة صعوبة غلط في {name}: {bad[:5]}")
 
-print(f"✅ مين يكسب: {len(whowins)} | صح وغلط: {len(truths)} | مين أنا: {len(whoami)}")
+print(f"✅ مين يكسب: {len(whowins)} | صح وغلط: {len(truths)} | مين أنا: {len(whoami)} | مين الغريب: {len(odd)} | إيه اللي يجمعهم: {len(link)}")

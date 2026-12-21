@@ -307,3 +307,13 @@ input::placeholder { color: var(--faint); }
 .modal p { margin: 0 0 16px; font-size: 17px; font-weight: 700; line-height: 1.6; }
 .modal .row { display: flex; gap: 10px; }
 .modal .row .btn { flex: 1; }
+
+/* الألعاب الجديدة (١٫٤) */
+.ch.mix { grid-column: 1 / -1; border-color: var(--gold); background: linear-gradient(135deg, rgba(227, 183, 90, .16), rgba(227, 183, 90, .04)); }
+@media (min-width: 680px) { .ch.mix { flex-direction: row; text-align: start; } .ch.mix .cnt { margin-inline-start: auto; } }
+.tag.from { display: inline-flex; align-items: center; gap: 5px; color: var(--gold-2); background: rgba(227, 183, 90, .12); }
+.tag.from svg { width: 15px; height: 15px; }
+.ans p { margin: 6px 0 0; font-size: 15px; line-height: 1.7; color: #E9F7EE; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { flex: 1 0 auto; white-space: nowrap; padding-inline: 12px; }

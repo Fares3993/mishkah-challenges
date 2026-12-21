@@ -24,7 +24,10 @@
     src: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/>',
     chev: '<path d="M15 6l-6 6 6 6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
-    flag: '<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>'
+    flag: '<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>',
+    odd: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="17.5" r="3.5"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    shuffle: '<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'
   };
   const ic = (n, cls) => '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + I[n] + '</svg>';
 
@@ -32,8 +35,13 @@
   const TYPES = {
     whowins: { title: 'مين يكسب', icon: 'trophy', desc: 'سؤال وإجابة — صح بنقطة وغلط بخصم', bank: () => window.BANK_WHOWINS || [] },
     truths: { title: '٣ صح وواحدة غلط', icon: 'scale', desc: '٤ جمل، طلّع الغلطة وصححها', bank: () => window.BANK_TRUTHS || [] },
-    whoami: { title: 'مين أنا؟', icon: 'search', desc: 'أدلة بتظهر واحد ورا التاني', bank: () => window.BANK_WHOAMI || [] }
+    whoami: { title: 'مين أنا؟', icon: 'search', desc: 'أدلة بتظهر واحد ورا التاني', bank: () => window.BANK_WHOAMI || [] },
+    odd: { title: 'مين الغريب؟', icon: 'odd', desc: '٤ حاجات، واحدة بس ملهاش مكان وسطهم', bank: () => window.BANK_ODD || [] },
+    link: { title: 'إيه اللي يجمعهم؟', icon: 'link', desc: '٣ أدلة، اعرف الرابط اللي بينهم', bank: () => window.BANK_LINK || [] },
+    // الخلطة مالهاش بنك لوحدها: بتسحب من بنوك التحديات التانية وبتعلّم السؤال هناك إنه اتسأل
+    mix: { title: 'خلطة المشكاة', icon: 'shuffle', desc: 'سؤال من كل تحدي — بترتيب عشوائي', mix: true, bank: () => [] }
   };
+  const BASE = Object.keys(TYPES).filter((k) => !TYPES[k].mix);
   const LEVELS = [
     { key: 'سهل', cls: 'e', dots: 1 },
     { key: 'متوسط', cls: 'm', dots: 2 },
@@ -65,6 +73,7 @@
   }
   function setAsked(type, m) { store.set('asked_' + type, m); }
   function remaining(type) {
+    if (TYPES[type].mix) return BASE.reduce((n, k) => n + remaining(k), 0);
     const m = asked(type);
     return TYPES[type].bank().filter((q) => !(q.id in m)).length;
   }
@@ -161,6 +170,17 @@
   function bindUpdate() { const b = document.getElementById('updBtn'); if (b) b.onclick = () => openUrl(update.url); }
 
   // ---------- اختيار السؤال (مخلوط بين الدرجات) ----------
+  // الخلطة: بتختار تحدي عشوائي (غير اللي قبله لو ينفع) وبتسحب منه سؤال عادي
+  function nextMixQuestion(levelMode, lastLevel, lastType) {
+    const inMode = (q) => levelMode === 'mix' || q.level === levelMode;
+    const has = BASE.filter((k) => TYPES[k].bank().some(inMode));
+    if (!has.length) throw new Error('مفيش أسئلة');
+    const fresh = has.filter((k) => { const m = asked(k); return TYPES[k].bank().some((q) => inMode(q) && !(q.id in m)); });
+    let pool = fresh.length ? fresh : has;
+    if (pool.length > 1) pool = pool.filter((k) => k !== lastType);
+    const t = pick(pool);
+    return Object.assign(nextQuestion(t, levelMode, lastLevel), { type: t });
+  }
   function nextQuestion(type, levelMode, lastLevel) {
     const bank = TYPES[type].bank();
     if (!bank.length) throw new Error('مفيش أسئلة');
@@ -207,7 +227,7 @@
       '<div class="hero"><img src="logo.jpg" alt="المشكاة"><p>تحديات دينية — تحدي وهزار وفايدة</p></div>' +
       updateBanner() +
       '<div class="cards">' + Object.keys(TYPES).map((k) =>
-        '<button class="ch" data-type="' + k + '"><span class="ico">' + ic(TYPES[k].icon) + '</span>' +
+        '<button class="ch' + (TYPES[k].mix ? ' mix' : '') + '" data-type="' + k + '"><span class="ico">' + ic(TYPES[k].icon) + '</span>' +
         '<span class="tx"><b>' + TYPES[k].title + '</b><small>' + TYPES[k].desc + '</small></span>' +
         '<span class="cnt"><strong>' + remaining(k) + '</strong>فاضل</span></button>').join('') + '</div>' +
       '<div class="spacer"></div>' +
@@ -286,15 +306,17 @@
 
   // ---------- اللعب ----------
   function startGame(type, names, limit, levelMode) {
-    game = { type, players: names.map((n) => ({ name: n, score: 0 })), history: [], limit, levelMode, asked: 0, q: null, revealed: false, clues: 1, order: null, lastLevel: null };
+    game = { type, qt: type, players: names.map((n) => ({ name: n, score: 0 })), history: [], limit, levelMode, asked: 0, q: null, revealed: false, clues: 1, order: null, lastLevel: null };
     go('game'); loadNext();
   }
   function loadNext() {
     if (game.limit && game.asked >= game.limit) return go('results');
     try {
-      const r = nextQuestion(game.type, game.levelMode, game.lastLevel);
-      game.q = r.q; game.asked++; game.revealed = false; game.clues = 1; game.lastLevel = r.q.level;
-      game.order = game.type === 'truths' ? shuffle(r.q.truths.map((t) => ({ text: t, lie: false })).concat([{ text: r.q.lie, lie: true }])) : null;
+      const r = TYPES[game.type].mix ? nextMixQuestion(game.levelMode, game.lastLevel, game.qt) : nextQuestion(game.type, game.levelMode, game.lastLevel);
+      const qt = r.type || game.type;
+      game.q = r.q; game.qt = qt; game.asked++; game.revealed = false; game.clues = 1; game.lastLevel = r.q.level;
+      game.order = qt === 'truths' ? shuffle(r.q.truths.map((t) => ({ text: t, lie: false })).concat([{ text: r.q.lie, lie: true }]))
+        : qt === 'odd' ? shuffle(r.q.items.map((t) => ({ text: t, lie: false })).concat([{ text: r.q.odd, lie: true }])) : null;
       if (r.cycleReset) toast('خلصت كل الأسئلة — رجعنا من الأول 🔄', 3500);
     } catch (e) { toast('حصلت مشكلة: ' + e.message, 4000); }
     renderGame(); window.scrollTo(0, 0);
@@ -310,7 +332,7 @@
 
   function renderGame(bumped) {
     if (!game) return go('home');
-    const g = game, T = TYPES[g.type], q = g.q;
+    const g = game, T = TYPES[g.type], q = g.q, qt = g.qt;
     const max = Math.max.apply(null, g.players.map((p) => p.score));
     const leads = g.players.length > 1 && max > 0 && g.players.filter((p) => p.score === max).length === 1;
 
@@ -324,17 +346,24 @@
     let body = '', ctrl = '';
     if (!q) body = '<div class="qc loading"><div class="spinner"></div></div>';
     else {
-      const head = '<div class="qhead">' + lvlBadge(q.level) + (q.cat ? '<span class="tag">' + esc(q.cat) + '</span>' : '') +
-        (g.type === 'whoami' && !g.revealed ? '<span class="tip">دليل ' + g.clues + ' من ' + q.clues.length + '</span>' : '') +
-        (g.type === 'truths' && !g.revealed ? '<span class="tip">واحدة بس غلط</span>' : '') + '</div>';
+      const head = '<div class="qhead">' + (T.mix ? '<span class="tag from">' + ic(TYPES[qt].icon) + esc(TYPES[qt].title) + '</span>' : '') + lvlBadge(q.level) + (q.cat ? '<span class="tag">' + esc(q.cat) + '</span>' : '') +
+        (qt === 'whoami' && !g.revealed ? '<span class="tip">دليل ' + g.clues + ' من ' + q.clues.length + '</span>' : '') +
+        (qt === 'truths' && !g.revealed ? '<span class="tip">واحدة بس غلط</span>' : '') +
+        (qt === 'odd' && !g.revealed ? '<span class="tip">واحدة بس غريبة</span>' : '') +
+        (qt === 'link' && !g.revealed ? '<span class="tip">إيه الرابط؟</span>' : '') + '</div>';
       const src = q.src ? '<div class="src">' + ic('src') + '<span>' + esc(q.src) + '</span></div>' : '';
-      if (g.type === 'whowins') {
+      if (qt === 'whowins') {
         body = '<div class="qc">' + head + '<div class="qt">' + esc(q.q) + '</div>' +
           (g.revealed ? '<div class="ans"><small>الإجابة</small><b>' + esc(q.a) + '</b></div>' + src : '') + '</div>';
-      } else if (g.type === 'truths') {
+      } else if (qt === 'truths' || qt === 'odd') {
         body = '<div class="qc">' + head + '<div class="stmts">' + g.order.map((s, i) =>
           '<div class="stmt ' + (g.revealed ? (s.lie ? 'lie' : 'truth') : '') + '"><span class="num">' + (i + 1) + '</span><span>' + esc(s.text) + '</span></div>').join('') + '</div>' +
-          (g.revealed ? '<div class="ans"><small>الصح</small><b>' + esc(q.fix) + '</b></div>' + src : '') + '</div>';
+          (g.revealed ? (qt === 'odd' ? '<div class="ans"><small>الغريب</small><b>' + esc(q.odd) + '</b><p>' + esc(q.reason) + '</p></div>'
+            : '<div class="ans"><small>الصح</small><b>' + esc(q.fix) + '</b></div>') + src : '') + '</div>';
+      } else if (qt === 'link') {
+        body = '<div class="qc">' + head + '<div class="clues">' + q.clues.map((c, i) =>
+          '<div class="clue"><span class="num">' + (i + 1) + '</span><span>' + esc(c) + '</span></div>').join('') + '</div>' +
+          (g.revealed ? '<div class="ans"><small>الرابط</small><b>' + esc(q.a) + '</b><p>' + esc(q.explain) + '</p></div>' + src : '') + '</div>';
       } else {
         const shown = g.revealed ? q.clues.length : g.clues;
         body = '<div class="qc">' + head + '<div class="clues">' + q.clues.slice(0, shown).map((c, i) =>
@@ -342,8 +371,8 @@
           (g.revealed ? '<div class="ans"><small>أنا...</small><b>' + esc(q.a) + '</b></div>' + src : '') + '</div>';
       }
       if (g.revealed) ctrl = '<button class="btn pri" id="next">السؤال اللي بعده ' + ic('next') + '</button>';
-      else if (g.type === 'whoami' && g.clues < q.clues.length) ctrl = '<button class="btn pri" id="clue">' + ic('bulb') + ' الدليل اللي بعده</button><button class="btn" id="reveal">' + ic('eye') + ' اكشف</button>';
-      else ctrl = '<button class="btn pri" id="reveal">' + ic('eye') + (g.type === 'truths' ? ' اكشف الغلط' : ' اكشف الإجابة') + '</button><button class="btn ghost" id="next">تخطّي</button>';
+      else if (qt === 'whoami' && g.clues < q.clues.length) ctrl = '<button class="btn pri" id="clue">' + ic('bulb') + ' الدليل اللي بعده</button><button class="btn" id="reveal">' + ic('eye') + ' اكشف</button>';
+      else ctrl = '<button class="btn pri" id="reveal">' + ic('eye') + (qt === 'truths' ? ' اكشف الغلط' : qt === 'odd' ? ' اكشف الغريب' : ' اكشف الإجابة') + '</button><button class="btn ghost" id="next">تخطّي</button>';
     }
 
     const prog = g.limit ? '<span class="pill ltr">' + g.asked + ' / ' + g.limit + '</span>' : '<span class="pill">سؤال ' + g.asked + '</span>';
@@ -386,6 +415,8 @@
   function itemText(type, q) {
     if (type === 'whowins') return q.q + ' ' + q.a;
     if (type === 'truths') return q.truths.join(' ') + ' ' + q.lie + ' ' + q.fix;
+    if (type === 'odd') return q.items.join(' ') + ' ' + q.odd + ' ' + q.reason;
+    if (type === 'link') return q.clues.join(' ') + ' ' + q.a + ' ' + q.explain;
     return q.a + ' ' + q.clues.join(' ');
   }
   function renderBank() {
@@ -405,6 +436,12 @@
       else if (type === 'truths') {
         title = q.lie; ans = '<div class="an bad">✗ غلط — الصح: ' + esc(q.fix) + '</div>';
         if (open) more = q.truths.map((t) => '<div class="ln"><span>✓</span><span>' + esc(t) + '</span></div>').join('');
+      } else if (type === 'odd') {
+        title = q.items.concat([q.odd]).join(' · '); ans = '<div class="an bad">✗ الغريب: ' + esc(q.odd) + '</div>';
+        if (open) more = '<div class="ln"><span>💡</span><span>' + esc(q.reason) + '</span></div>';
+      } else if (type === 'link') {
+        title = q.clues.join(' · '); ans = '<div class="an">' + esc(q.a) + '</div>';
+        if (open) more = '<div class="ln"><span>💡</span><span>' + esc(q.explain) + '</span></div>';
       } else {
         title = q.a; ans = '<div class="an">' + esc(q.clues[q.clues.length - 1]) + '</div>';
         if (open) more = q.clues.map((c, i) => '<div class="ln"><span>' + (i + 1) + '</span><span>' + esc(c) + '</span></div>').join('');
@@ -418,7 +455,7 @@
 
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>بنك الأسئلة</h2></div>' +
-      '<div class="tabs">' + Object.keys(TYPES).map((k) => '<button data-t="' + k + '" class="' + (k === type ? 'on' : '') + '">' + TYPES[k].title + '</button>').join('') + '</div>' +
+      '<div class="tabs">' + BASE.map((k) => '<button data-t="' + k + '" class="' + (k === type ? 'on' : '') + '">' + TYPES[k].title + '</button>').join('') + '</div>' +
       '<div class="stats"><div><b>' + bank.length + '</b>الكل</div><div><b>' + (bank.length - nAsked) + '</b>فاضل</div><div><b>' + nAsked + '</b>اتسأل</div></div>' +
       '<div class="seg" id="flt">' + [['all', 'الكل']].concat(LEVELS.map((l) => [l.key, l.key])).concat([['asked', 'اتسأل']]).map(([v, t]) =>
         '<button data-v="' + v + '" class="' + (v === bankFilter ? 'on' : '') + '">' + t + '</button>').join('') + '</div>' +
@@ -428,6 +465,8 @@
       (total > bankLimit ? '<button class="btn block load-more" id="more">عرض المزيد (' + (total - bankLimit) + ')</button>' : '');
 
     on('back', () => go(bankFrom));
+    const tabOn = app.querySelector('.tabs .on');
+    if (tabOn) tabOn.scrollIntoView({ inline: 'center', block: 'nearest' });
     app.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { bankType = b.dataset.t; bankLimit = 60; bankOpen = {}; renderBank(); }; });
     app.querySelectorAll('#flt button').forEach((b) => { b.onclick = () => { bankFilter = b.dataset.v; bankLimit = 60; renderBank(); }; });
     const qi = document.getElementById('q');
@@ -457,7 +496,7 @@
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>الإعدادات</h2></div>' +
       '<div class="panel"><h3>' + ic('book') + ' بنك الأسئلة</h3>' +
-      Object.keys(TYPES).map((k) => {
+      BASE.map((k) => {
         const n = TYPES[k].bank().length, r = remaining(k);
         return '<button class="row-link" data-type="' + k + '"><span class="ico">' + ic(TYPES[k].icon) + '</span><span class="tx"><b>' + TYPES[k].title + '</b><small>' + n + ' سؤال — فاضل ' + r + ' متسألوش</small></span><span class="chev">' + ic('chev') + '</span></button>';
       }).join('') +
@@ -467,14 +506,14 @@
       updateBanner() +
       '<button class="btn block" id="chk" style="margin-top:12px">' + ic('redo') + ' اتأكد من وجود تحديث</button>' +
       '<p class="hint">' + (last ? 'آخر مرة اتأكدنا: ' + new Date(last).toLocaleString('ar-EG') : 'التطبيق بيتأكد لوحده كل ما تفتحه.') + '</p></div>' +
-      '<div class="panel"><h3>' + ic('redo') + ' البداية من الأول</h3><button class="btn danger block" id="resetAll">رجّع كل الأسئلة في التحديات التلاتة</button></div>' +
+      '<div class="panel"><h3>' + ic('redo') + ' البداية من الأول</h3><button class="btn danger block" id="resetAll">رجّع كل الأسئلة في كل التحديات</button></div>' +
       '<p class="hint" style="text-align:center">تحديات المشكاة</p>';
     on('back', () => go('home'));
     app.querySelectorAll('.row-link').forEach((b) => { b.onclick = () => { bankType = b.dataset.type; bankFilter = 'all'; bankQuery = ''; bankLimit = 60; bankFrom = 'settings'; go('bank'); }; });
     on('chk', () => { const b = document.getElementById('chk'); b.disabled = true; checkUpdate(true).finally(() => { if (screen === 'settings') renderSettings(); }); });
     on('resetAll', async () => {
-      if (!(await confirmBox('ترجّع كل الأسئلة في التحديات التلاتة كأنها متسألتش؟', 'أيوه', 'لأ'))) return;
-      Object.keys(TYPES).forEach((k) => setAsked(k, {})); renderSettings(); toast('رجعنا من الأول ✅');
+      if (!(await confirmBox('ترجّع كل الأسئلة في كل التحديات كأنها متسألتش؟', 'أيوه', 'لأ'))) return;
+      BASE.forEach((k) => setAsked(k, {})); renderSettings(); toast('رجعنا من الأول ✅');
     });
     bindUpdate();
   }
