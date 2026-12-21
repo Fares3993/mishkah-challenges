@@ -363,7 +363,7 @@
   window.handleBack = function () {
     if (modalClose) { modalClose(); return true; }
     if (screen === 'home') return false;
-    if (screen === 'game') { quitGame(); return true; }
+    if (screen === 'game') { gameMenu(); return true; }
     if (screen === 'bank') { if (bankSel) { bankSel = null; renderBank(); return true; } go(bankFrom); return true; }
     go('home'); return true;
   };
@@ -390,31 +390,81 @@
     bindUpdate();
   }
 
+  // ---------- قايمة من تحت (bottom sheet) ----------
+  function sheet(html, bind) {
+    const w = document.createElement('div');
+    w.className = 'sheet-wrap';
+    w.innerHTML = '<div class="sheet"><span class="grab"></span>' + html + '</div>';
+    document.body.appendChild(w);
+    const close = () => { w.remove(); if (modalClose === close) modalClose = null; };
+    w.onclick = (e) => { if (e.target === w) close(); };
+    modalClose = close;
+    if (bind) bind(w.querySelector('.sheet'), close);
+    return close;
+  }
+  function promptBox(title, ph) {
+    return new Promise((resolve) => {
+      sheet('<h4>' + esc(title) + '</h4><input id="pbIn" maxlength="20" placeholder="' + esc(ph || '') + '">' +
+        '<div class="row"><button class="btn pri" id="pbOk">إضافة</button><button class="btn" id="pbNo">إلغاء</button></div>', (el, close) => {
+        const inp = el.querySelector('#pbIn'); setTimeout(() => inp.focus(), 50);
+        const done = (v) => { close(); resolve(v); };
+        el.querySelector('#pbOk').onclick = () => done(inp.value.trim());
+        el.querySelector('#pbNo').onclick = () => done('');
+        inp.onkeydown = (e) => { if (e.key === 'Enter') done(inp.value.trim()); };
+      });
+    });
+  }
+  // دوسة عادية ودوسة طويلة على نفس الزرار
+  function press(el, tap, hold) {
+    let t = null, long = false;
+    el.addEventListener('touchstart', () => { long = false; t = setTimeout(() => { long = true; hold(); }, 600); }, { passive: true });
+    el.addEventListener('touchend', () => clearTimeout(t));
+    el.addEventListener('touchmove', () => clearTimeout(t), { passive: true });
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); hold(); });
+    el.onclick = () => { if (!long) tap(); };
+  }
+
   // ---------- تجهيز التحدي ----------
+  let setupMore = false;
   function renderSetup() {
     const T = TYPES[setupType];
     const players = store.get('players', ['أنا', 'أخويا']);
     let selected = store.get('selected', players.slice(0, 2)).filter((p) => players.indexOf(p) >= 0);
-    const count = store.get('count', 10);
-    const level = store.get('level', 'mix');
+    let cats = (store.get('cats', []) || []).filter((c) => CATS.indexOf(c) >= 0);
 
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>' + T.title + '</h2></div>' +
-      '<div class="panel"><h3>مين بيلاعب مين؟</h3><div class="chips" id="chips"></div>' +
-      '<div class="add-row"><input id="newName" placeholder="اسم لاعب جديد" maxlength="20"><button class="btn pri sm" id="addBtn">' + ic('plus') + ' إضافة</button></div>' +
-      '<p class="hint">دوس على الاسم عشان تختاره — ودوسة طويلة تمسحه.</p>' +
-      '<div class="pics" id="pics"></div></div>' +
-      '<div class="panel"><h3>' + ic('tag') + ' التصنيفات</h3><div class="chips" id="cats"></div><p class="hint" id="catHint"></p></div>' +
+      '<p class="sub">' + esc(T.desc) + '</p>' +
+      '<div class="panel"><h3>مين بيلاعب؟</h3><div class="pchips" id="players"></div>' +
+      '<p class="hint">دوس على اللاعب عشان تختاره — ودوسة طويلة للصورة أو المسح.</p></div>' +
+      '<button class="more-row" id="moreBtn"><span class="mi">' + ic('gear') + '</span><b>خيارات أكتر<small id="sum"></small></b><span class="chev' + (setupMore ? ' open' : '') + '">' + ic('chev') + '</span></button>' +
+      '<div id="moreBox"' + (setupMore ? '' : ' hidden') + '>' +
       '<div class="panel"><h3>عدد الأسئلة</h3><div class="seg" id="segCount">' +
-      [5, 10, 15, 20, 30, 0].map((n) => '<button data-v="' + n + '" class="' + (n === count ? 'on' : '') + '">' + (n || 'مفتوح') + '</button>').join('') + '</div></div>' +
+      [5, 10, 15, 20, 30, 0].map((n) => '<button data-v="' + n + '">' + (n || 'مفتوح') + '</button>').join('') + '</div></div>' +
       '<div class="panel"><h3>الصعوبة</h3><div class="seg" id="segLevel">' +
-      [['mix', 'مخلوط']].concat(LEVELS.map((l) => [l.key, l.key])).map(([v, t]) => '<button data-v="' + v + '" class="' + (v === level ? 'on' : '') + '">' + t + '</button>').join('') +
+      [['mix', 'مخلوط']].concat(LEVELS.map((l) => [l.key, l.key])).map(([v, t]) => '<button data-v="' + v + '">' + t + '</button>').join('') +
       '</div><p class="hint">"مخلوط" بيبدّل بين السهل والمتوسط والصعب بشكل عشوائي.</p></div>' +
+      '<div class="panel"><h3>' + ic('tag') + ' التصنيفات</h3><div class="chips" id="cats"></div><p class="hint" id="catHint"></p></div>' +
+      '</div>' +
       '<div class="spacer"></div>' +
-      '<button class="btn pri block" id="start" style="min-height:58px;font-size:19px">يلا نبدأ</button>';
+      '<div class="dock"><button class="btn pri block" id="start" style="min-height:60px;font-size:20px">يلا نبدأ</button></div>';
 
-    const chips = document.getElementById('chips');
-    let cats = (store.get('cats', []) || []).filter((c) => CATS.indexOf(c) >= 0);
+    function summary() {
+      const n = store.get('count', 10), l = store.get('level', 'mix');
+      document.getElementById('sum').textContent = (n ? n + ' أسئلة' : 'أسئلة مفتوحة') + ' · ' + (l === 'mix' ? 'مخلوط' : l) + ' · ' +
+        (cats.length ? (cats.length === 1 ? cats[0] : cats.length + ' تصنيفات') : 'كل التصنيفات');
+      const all = catCount(setupType, null, cats);
+      document.getElementById('start').disabled = !selected.length || !all;
+      document.getElementById('start').textContent = selected.length ? 'يلا نبدأ' : 'اختار لاعب واحد على الأقل';
+    }
+    function drawSegs() {
+      [['segCount', 'count', 10, (v) => +v], ['segLevel', 'level', 'mix', (v) => v]].forEach(([id, key, def, cv]) => {
+        document.querySelectorAll('#' + id + ' button').forEach((b) => {
+          b.classList.toggle('on', cv(b.dataset.v) === store.get(key, def));
+          b.onclick = () => { store.set(key, cv(b.dataset.v)); drawSegs(); summary(); };
+        });
+      });
+    }
     function drawCats() {
       const box = document.getElementById('cats');
       const avail = CATS.map((c) => [c, catCount(setupType, c, [])]).filter((x) => x[1] > 0);
@@ -431,68 +481,59 @@
       });
       const n = catCount(setupType, null, cats);
       document.getElementById('catHint').textContent = cats.length ? 'فيه ' + n + ' سؤال في التصنيفات اللي اخترتها — تقدر تختار أكتر من تصنيف.' : 'كل التصنيفات — تقدر تختار تصنيف واحد أو أكتر.';
-      document.getElementById('start').disabled = !selected.length || !n;
-    }
-    function drawPics() {
-      const box = document.getElementById('pics');
-      box.innerHTML = selected.length ? selected.map((p) => '<button class="pic" data-p="' + esc(p) + '">' + avatar(p) + '<span class="cam">' + ic('cam') + '</span><small>' + esc(p) + '</small></button>').join('') +
-        '<p class="hint">دوس على الصورة عشان تغيرها — ودوسة طويلة تشيلها.</p>' : '';
-      box.querySelectorAll('.pic').forEach((b) => {
-        const name = b.dataset.p; let t = null, long = false;
-        const del = async () => {
-          if (!photos()[name]) return;
-          if (!(await confirmBox('تشيل صورة "' + name + '"؟', 'شيلها', 'لأ'))) return;
-          const ph = Object.assign({}, photos()); delete ph[name]; savePhotos(ph); draw();
-        };
-        b.addEventListener('touchstart', () => { long = false; t = setTimeout(() => { long = true; del(); }, 650); }, { passive: true });
-        b.addEventListener('touchend', () => clearTimeout(t));
-        b.addEventListener('touchmove', () => clearTimeout(t), { passive: true });
-        b.addEventListener('contextmenu', (e) => { e.preventDefault(); del(); });
-        b.onclick = () => { if (!long) pickPhoto(name, draw); };
-      });
+      summary();
     }
     function draw() {
-      chips.innerHTML = players.map((p) => '<button class="chip ' + (selected.indexOf(p) >= 0 ? 'on' : '') + '" data-p="' + esc(p) + '">' + avatar(p, 'xs') + esc(p) + '</button>').join('');
-      chips.querySelectorAll('.chip').forEach((c) => {
-        const name = c.dataset.p; let t = null, long = false;
-        c.addEventListener('touchstart', () => { long = false; t = setTimeout(() => { long = true; remove(name); }, 650); }, { passive: true });
-        c.addEventListener('touchend', () => clearTimeout(t));
-        c.addEventListener('touchmove', () => clearTimeout(t), { passive: true });
-        c.addEventListener('contextmenu', (e) => { e.preventDefault(); remove(name); });
-        c.onclick = () => {
-          if (long) return;
+      const box = document.getElementById('players');
+      box.innerHTML = players.map((p) => '<button class="pc' + (selected.indexOf(p) >= 0 ? ' on' : '') + '" data-p="' + esc(p) + '">' + avatar(p) +
+        '<span class="ok">' + ic('check') + '</span><small>' + esc(p) + '</small></button>').join('') +
+        '<button class="pc add" id="addP"><span class="av"><b>+</b></span><small>لاعب جديد</small></button>';
+      box.querySelectorAll('.pc[data-p]').forEach((c) => {
+        const name = c.dataset.p;
+        press(c, () => {
           const i = selected.indexOf(name);
           i >= 0 ? selected.splice(i, 1) : selected.push(name);
           store.set('selected', selected); draw();
-        };
+        }, () => menu(name));
       });
-      drawPics(); drawCats();
+      on('addP', add);
+      drawCats();
     }
-    async function remove(name) {
-      if (!(await confirmBox('تمسح "' + name + '" من قائمة اللاعبين؟', 'امسح', 'لأ'))) return;
-      players.splice(players.indexOf(name), 1); selected = selected.filter((p) => p !== name);
-      const ph = Object.assign({}, photos()); delete ph[name]; savePhotos(ph);
-      store.set('players', players); store.set('selected', selected); draw();
+    function menu(name) {
+      const has = !!photos()[name];
+      sheet('<div class="sh-head">' + avatar(name, 'md') + '<b>' + esc(name) + '</b></div>' +
+        '<button class="sh-it" data-a="pic">' + ic('cam') + (has ? ' غيّر الصورة' : ' حط صورة') + '</button>' +
+        (has ? '<button class="sh-it" data-a="nopic">' + ic('x') + ' شيل الصورة</button>' : '') +
+        '<button class="sh-it bad" data-a="del">' + ic('flag') + ' امسح اللاعب</button>', (el, close) => {
+        el.querySelectorAll('[data-a]').forEach((b) => {
+          b.onclick = async () => {
+            close();
+            const a = b.dataset.a;
+            if (a === 'pic') pickPhoto(name, draw);
+            else if (a === 'nopic') { const ph = Object.assign({}, photos()); delete ph[name]; savePhotos(ph); draw(); }
+            else if (await confirmBox('تمسح "' + name + '" من قائمة اللاعبين؟', 'امسح', 'لأ')) {
+              players.splice(players.indexOf(name), 1); selected = selected.filter((p) => p !== name);
+              const ph = Object.assign({}, photos()); delete ph[name]; savePhotos(ph);
+              store.set('players', players); store.set('selected', selected); draw();
+            }
+          };
+        });
+      });
     }
-    function add() {
-      const inp = document.getElementById('newName'); const name = inp.value.trim();
+    async function add() {
+      const name = (await promptBox('اسم اللاعب الجديد', 'اكتب الاسم')).slice(0, 20);
       if (!name) return;
       if (players.indexOf(name) < 0) players.push(name);
       if (selected.indexOf(name) < 0) selected.push(name);
-      store.set('players', players); store.set('selected', selected); inp.value = ''; draw();
+      store.set('players', players); store.set('selected', selected); draw();
     }
-    draw();
-    on('addBtn', add);
-    document.getElementById('newName').onkeydown = (e) => { if (e.key === 'Enter') add(); };
-    on('back', () => go('home'));
-    ['segCount', 'segLevel'].forEach((id) => {
-      document.querySelectorAll('#' + id + ' button').forEach((b) => {
-        b.onclick = () => {
-          store.set(id === 'segCount' ? 'count' : 'level', id === 'segCount' ? +b.dataset.v : b.dataset.v);
-          document.querySelectorAll('#' + id + ' button').forEach((x) => x.classList.toggle('on', x === b));
-        };
-      });
+    drawSegs(); draw();
+    on('moreBtn', () => {
+      setupMore = !setupMore;
+      document.getElementById('moreBox').hidden = !setupMore;
+      app.querySelector('.more-row .chev').classList.toggle('open', setupMore);
     });
+    on('back', () => go('home'));
     on('start', () => startGame(setupType, selected.slice(), store.get('count', 10), store.get('level', 'mix'), cats.slice()));
   }
 
@@ -538,12 +579,13 @@
     const max = Math.max.apply(null, g.players.map((p) => p.score));
     const leads = g.players.length > 1 && max > 0 && g.players.filter((p) => p.score === max).length === 1;
 
-    const board = '<div class="board">' + g.players.map((p, i) => {
+    const board = '<div class="strip' + (g.players.length > 3 ? ' many' : '') + '">' + g.players.map((p, i) => {
       const lead = leads && p.score === max;
       const hit = bumped && bumped.i === i;
-      return '<div class="pl ' + (lead ? 'lead' : '') + (hit ? (bumped.d > 0 ? ' fl-up' : ' fl-down') : '') + '">' + avatar(p.name, 'sm') + '<div class="n">' + (lead ? ic('crown') : '') + esc(p.name) + '</div>' +
-        '<div class="s ltr ' + (p.score < 0 ? 'neg' : '') + (hit ? ' bump' : '') + '">' + String(p.score).replace('-', '−') + '</div>' +
-        '<div class="a"><button class="plus" data-i="' + i + '" data-d="1">+1</button><button class="minus" data-i="' + i + '" data-d="-1">−1</button></div></div>';
+      return '<div class="ps ' + (lead ? 'lead' : '') + (hit ? (bumped.d > 0 ? ' fl-up' : ' fl-down') : '') + '">' +
+        (lead ? '<span class="cr">' + ic('crown') + '</span>' : '') + avatar(p.name) + '<span class="nm">' + esc(p.name) + '</span>' +
+        '<span class="sc ltr ' + (p.score < 0 ? 'neg' : '') + (hit ? ' bump' : '') + '">' + String(p.score).replace('-', '−') + '</span>' +
+        '<div class="ab"><button class="plus" data-i="' + i + '" data-d="1">+1</button><button class="minus" data-i="' + i + '" data-d="-1">−1</button></div></div>';
     }).join('') + '</div>';
 
     let body = '', ctrl = '';
@@ -581,20 +623,32 @@
     const prog = g.limit ? '<span class="pill ltr">' + g.asked + ' / ' + g.limit + '</span>' : '<span class="pill">سؤال ' + g.asked + '</span>';
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="quit">' + ic('x') + '</button><h2>' + T.title + '</h2>' + prog + '</div>' +
-      '<div class="goal">' + ic('trophy') + ' أول واحد يوصل ' + WIN_SCORE + ' نقط يكسب</div>' +
       (g.limit ? '<div class="bar"><i style="width:' + Math.round(100 * g.asked / g.limit) + '%"></i></div>' : '') +
-      board + body +
-      '<div class="ctrl">' + ctrl + '</div>' +
-      '<div class="spacer"></div>' +
-      '<div class="footer-row"><button class="btn" id="undo">' + ic('undo') + ' تراجع</button><button class="btn danger" id="end">' + ic('flag') + ' إنهاء</button></div>';
+      board + '<div class="qwrap">' + body + '</div>' +
+      '<div class="ctrl dock">' + ctrl + '</div>';
 
-    app.querySelectorAll('.pl .a button').forEach((b) => { b.onclick = () => score(+b.dataset.i, +b.dataset.d); });
+    app.querySelectorAll('.ps .ab button').forEach((b) => { b.onclick = () => score(+b.dataset.i, +b.dataset.d); });
     on('reveal', () => { g.revealed = true; renderGame(); });
     on('clue', () => { g.clues++; renderGame(); });
     on('next', loadNext);
-    on('undo', undo);
-    on('end', quitGame);
-    on('quit', quitGame);
+    on('quit', gameMenu);
+  }
+  // قايمة زرار ✕: تراجع / إنهاء
+  function gameMenu() {
+    const last = game.history[game.history.length - 1];
+    sheet('<div class="sh-goal">' + ic('trophy') + ' أول واحد يوصل ' + WIN_SCORE + ' نقط يكسب</div>' +
+      '<button class="sh-it" data-a="undo"' + (last ? '' : ' disabled') + '>' + ic('undo') + ' تراجع عن آخر نقطة' +
+      (last ? ' <small>(' + esc(game.players[last.i].name) + ' ' + (last.d > 0 ? '+1' : '−1') + ')</small>' : '') + '</button>' +
+      '<button class="sh-it bad" data-a="end">' + ic('flag') + ' إنهاء وشوف النتيجة</button>' +
+      '<button class="sh-it" data-a="back">' + ic('next') + ' كمّل اللعب</button>', (el, close) => {
+      el.querySelectorAll('[data-a]').forEach((b) => {
+        b.onclick = () => {
+          close();
+          if (b.dataset.a === 'undo') undo();
+          else if (b.dataset.a === 'end') quitGame();
+        };
+      });
+    });
   }
 
   // ---------- النتيجة ----------
@@ -671,7 +725,7 @@
   }
 
   // ---------- بنك الأسئلة ----------
-  let bankFilter = 'all', bankQuery = '', bankLimit = 60, bankOpen = {}, bankCat = '', bankSel = null; // bankSel: Set لما وضع التحديد شغال
+  let bankLevel = 'all', bankStatus = 'all', bankQuery = '', bankLimit = 60, bankOpen = {}, bankCat = '', bankSel = null; // bankSel: Set لما وضع التحديد شغال
   function itemText(type, q) {
     if (type === 'whowins') return q.q + ' ' + q.a;
     if (type === 'truths') return q.truths.join(' ') + ' ' + q.lie + ' ' + q.fix;
@@ -683,8 +737,9 @@
     const type = bankType, bank = TYPES[type].bank(), m = asked(type);
     const nAsked = bank.filter((q) => q.id in m).length;
     let list = bank;
-    if (bankFilter === 'asked') list = list.filter((q) => q.id in m).sort((a, b) => (m[b.id] || 0) - (m[a.id] || 0));
-    else if (bankFilter !== 'all') list = list.filter((q) => q.level === bankFilter);
+    if (bankLevel !== 'all') list = list.filter((q) => q.level === bankLevel);
+    if (bankStatus === 'left') list = list.filter((q) => !(q.id in m));
+    else if (bankStatus === 'asked') list = list.filter((q) => q.id in m).sort((a, b) => (m[b.id] || 0) - (m[a.id] || 0));
     if (bankCat) list = list.filter((q) => (q.tags || [q.cat]).indexOf(bankCat) >= 0);
     if (bankQuery) {
       // كل كلمة في البحث لازم تكون موجودة في السؤال (بأي ترتيب)
@@ -732,33 +787,32 @@
         '<button class="btn sm ghost" id="selOff">' + ic('x') + '</button></div></div>';
     };
 
+    const nF = (bankLevel !== 'all') + (bankStatus !== 'all') + !!bankCat;
+    const fTxt = [bankLevel !== 'all' ? bankLevel : '', bankStatus === 'left' ? 'لسه متسألش' : bankStatus === 'asked' ? 'اتسأل' : '', bankCat].filter(Boolean);
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>بنك الأسئلة</h2></div>' +
       '<div class="tabs">' + BASE.map((k) => '<button data-t="' + k + '" class="' + (k === type ? 'on' : '') + '">' + TYPES[k].title + '</button>').join('') + '</div>' +
-      '<div class="stats"><div><b>' + bank.length + '</b>الكل</div><div><b>' + (bank.length - nAsked) + '</b>فاضل</div><div><b>' + nAsked + '</b>اتسأل</div></div>' +
-      '<div class="seg" id="flt">' + [['all', 'الكل']].concat(LEVELS.map((l) => [l.key, l.key])).concat([['asked', 'اتسأل']]).map(([v, t]) =>
-        '<button data-v="' + v + '" class="' + (v === bankFilter ? 'on' : '') + '">' + t + '</button>').join('') + '</div>' +
-      '<div class="search">' + ic('search') + '<input id="q" placeholder="ابحث بأي كلمة من السؤال أو الإجابة..." value="' + esc(bankQuery) + '"></div>' +
-      '<div class="tabs cats" id="bcats">' + [['', 'كل التصنيفات']].concat(catsHere.map((c) => [c, c])).map(([v, t]) => '<button data-c="' + esc(v) + '" class="' + (v === bankCat ? 'on' : '') + '">' + esc(t) + '</button>').join('') + '</div>' +
-      '<div class="listhead"><span>' + (bankQuery || bankCat || bankFilter !== 'all' ? total + ' سؤال' : '') + '</span>' +
-      (bankSel ? '' : '<button class="btn sm ghost" id="selOn">' + ic('list') + ' تحديد كذا سؤال</button>') + '</div>' +
-      (bankFilter === 'asked' && nAsked ? '<button class="btn sm block" id="resetAll" style="margin-bottom:10px">' + ic('redo') + ' رجّع كل الأسئلة اللي اتسألت (' + nAsked + ')</button>' : '') +
+      '<div class="srow"><div class="search">' + ic('search') + '<input id="q" placeholder="ابحث بأي كلمة..." value="' + esc(bankQuery) + '"></div>' +
+      '<button class="fbtn' + (nF ? ' on' : '') + '" id="fltBtn">' + ic('tag') + '<span>فلتر</span>' + (nF ? '<i>' + nF + '</i>' : '') + '</button></div>' +
+      (nF ? '<div class="fchips">' + fTxt.map((t) => '<span>' + esc(t) + '</span>').join('') + '<button id="fClear">' + ic('x') + ' امسح الفلاتر</button></div>' : '') +
+      '<div class="listhead"><span>' + (nF || bankQuery ? 'ظاهر ' + total + ' سؤال' : bank.length + ' سؤال · فاضل ' + (bank.length - nAsked) + ' · اتسأل ' + nAsked) + '</span>' +
+      (bankSel ? '' : '<button class="btn sm ghost" id="selOn">' + ic('list') + ' تحديد</button>') + '</div>' +
+      (bankStatus === 'asked' && nAsked && !bankSel ? '<button class="btn sm block" id="resetAll" style="margin-bottom:10px">' + ic('redo') + ' رجّع كل الأسئلة اللي اتسألت (' + nAsked + ')</button>' : '') +
       '<div class="list">' + (list.length ? list.map(item).join('') : '<div class="empty">مفيش أسئلة هنا</div>') + '</div>' +
       (total > bankLimit ? '<button class="btn block load-more" id="more">عرض المزيد (' + (total - bankLimit) + ')</button>' : '') +
       selBar();
 
+    on('fltBtn', () => bankFilterSheet(catsHere, bank, m));
+    on('fClear', () => { bankLevel = 'all'; bankStatus = 'all'; bankCat = ''; bankLimit = 60; renderBank(); });
     on('back', () => go(bankFrom));
     const tabOn = app.querySelector('.tabs .on');
     if (tabOn) tabOn.scrollIntoView({ inline: 'center', block: 'nearest' });
-    app.querySelectorAll('.tabs:not(.cats) button').forEach((b) => { b.onclick = () => { bankType = b.dataset.t; bankLimit = 60; bankOpen = {}; bankSel = null; bankCat = ''; renderBank(); }; });
-    app.querySelectorAll('#flt button').forEach((b) => { b.onclick = () => { bankFilter = b.dataset.v; bankLimit = 60; renderBank(); }; });
+    app.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { bankType = b.dataset.t; bankLimit = 60; bankOpen = {}; bankSel = null; bankCat = ''; renderBank(); }; });
     const qi = document.getElementById('q');
     let tm;
     qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { bankQuery = qi.value.trim(); bankLimit = 60; renderBank(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
     on('more', () => { const y = window.scrollY; bankLimit += 100; renderBank(); window.scrollTo(0, y); });
     const keep = (fn) => () => { const y = window.scrollY; fn(); renderBank(); window.scrollTo(0, y); };
-    app.querySelectorAll('#bcats button').forEach((b) => { b.onclick = () => { bankCat = b.dataset.c; bankLimit = 60; renderBank(); }; });
-    const bc = app.querySelector('#bcats .on'); if (bc) bc.scrollIntoView({ inline: 'center', block: 'nearest' });
     on('selOn', keep(() => { bankSel = new Set(); bankOpen = {}; }));
     on('selOff', keep(() => { bankSel = null; }));
     on('selNone', keep(() => { bankSel.clear(); }));
@@ -805,6 +859,28 @@
     });
   }
 
+  // فلاتر البنك في قايمة من تحت — الاختيار بيتطبق لما تدوس "اعرض"
+  function bankFilterSheet(catsHere, bank, m) {
+    const d = { level: bankLevel, status: bankStatus, cat: bankCat };
+    const grp = (key, title, opts) => '<h4>' + title + '</h4><div class="chips" data-k="' + key + '">' +
+      opts.map(([v, t]) => '<button class="chip" data-v="' + esc(v) + '">' + esc(t) + '</button>').join('') + '</div>';
+    const count = () => bank.filter((q) => (d.level === 'all' || q.level === d.level) &&
+      (d.status === 'all' || (d.status === 'asked') === (q.id in m)) && (!d.cat || (q.tags || [q.cat]).indexOf(d.cat) >= 0)).length;
+    sheet(grp('level', 'الصعوبة', [['all', 'الكل']].concat(LEVELS.map((l) => [l.key, l.key]))) +
+      grp('status', 'الحالة', [['all', 'الكل'], ['left', 'لسه متسألش'], ['asked', 'اتسأل']]) +
+      grp('cat', 'التصنيف', [['', 'الكل']].concat(catsHere.map((c) => [c, c]))) +
+      '<div class="row"><button class="btn pri" id="fGo"></button><button class="btn" id="fReset">مسح</button></div>', (el, close) => {
+      const paint = () => {
+        el.querySelectorAll('[data-k]').forEach((g) => g.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', d[g.dataset.k] === b.dataset.v)));
+        el.querySelector('#fGo').textContent = 'اعرض ' + count() + ' سؤال';
+      };
+      el.querySelectorAll('[data-k] .chip').forEach((b) => { b.onclick = () => { d[b.parentNode.dataset.k] = b.dataset.v; paint(); }; });
+      el.querySelector('#fReset').onclick = () => { d.level = 'all'; d.status = 'all'; d.cat = ''; paint(); };
+      el.querySelector('#fGo').onclick = () => { close(); bankLevel = d.level; bankStatus = d.status; bankCat = d.cat; bankLimit = 60; renderBank(); window.scrollTo(0, 0); };
+      paint();
+    });
+  }
+
   // ---------- الإعدادات ----------
   function accountPanel() {
     if (!canSync()) return '';
@@ -842,7 +918,7 @@
     on('gIn', signIn);
     on('gOut', signOut);
     on('gSync', () => { const b = document.getElementById('gSync'); b.disabled = true; cloudSync().finally(() => { if (screen === 'settings') renderSettings(); }); });
-    app.querySelectorAll('.row-link').forEach((b) => { b.onclick = () => { bankType = b.dataset.type; bankFilter = 'all'; bankQuery = ''; bankCat = ''; bankSel = null; bankLimit = 60; bankFrom = 'settings'; go('bank'); }; });
+    app.querySelectorAll('.row-link').forEach((b) => { b.onclick = () => { bankType = b.dataset.type; bankLevel = 'all'; bankStatus = 'all'; bankQuery = ''; bankCat = ''; bankSel = null; bankLimit = 60; bankFrom = 'settings'; go('bank'); }; });
     on('chk', () => { const b = document.getElementById('chk'); b.disabled = true; checkUpdate(true).finally(() => { if (screen === 'settings') renderSettings(); }); });
     on('resetAll', async () => {
       if (!(await confirmBox('ترجّع كل الأسئلة في كل التحديات كأنها متسألتش؟', 'أيوه', 'لأ'))) return;
