@@ -514,7 +514,16 @@
     } catch (e) { toast('حصلت مشكلة: ' + e.message, 4000); }
     renderGame(); window.scrollTo(0, 0);
   }
-  function score(i, d) { game.players[i].score += d; game.history.push({ i, d }); renderGame({ i, d }); }
+  // أول واحد يوصل 10 نقط يكسب التحدي على طول
+  const WIN_SCORE = 10;
+  function score(i, d) {
+    if (game.ending) return;
+    game.players[i].score += d; game.history.push({ i, d }); renderGame({ i, d });
+    if (d > 0 && game.players[i].score >= WIN_SCORE) {
+      game.ending = true; game.reached = i;
+      setTimeout(() => { game.ending = false; if (screen === 'game') go('results'); }, 900);
+    }
+  }
   function undo() {
     const h = game.history.pop();
     if (!h) return toast('مفيش نقط ترجعها');
@@ -572,6 +581,7 @@
     const prog = g.limit ? '<span class="pill ltr">' + g.asked + ' / ' + g.limit + '</span>' : '<span class="pill">سؤال ' + g.asked + '</span>';
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="quit">' + ic('x') + '</button><h2>' + T.title + '</h2>' + prog + '</div>' +
+      '<div class="goal">' + ic('trophy') + ' أول واحد يوصل ' + WIN_SCORE + ' نقط يكسب</div>' +
       (g.limit ? '<div class="bar"><i style="width:' + Math.round(100 * g.asked / g.limit) + '%"></i></div>' : '') +
       board + body +
       '<div class="ctrl">' + ctrl + '</div>' +
@@ -610,9 +620,14 @@
       '<div class="pt-foot"><img src="logo.jpg" alt=""><span>' + esc(TYPES[game.type].title) + ' · ' + game.asked + ' سؤال</span></div>' +
       '</div>' +
       '<div class="spacer"></div>' +
-      '<div class="ctrl"><button class="btn pri" id="again">' + ic('redo') + ' نلعب تاني</button><button class="btn" id="home">الرئيسية</button></div>';
+      '<div class="ctrl"><button class="btn pri" id="again">' + ic('redo') + ' نلعب تاني</button><button class="btn" id="home">الرئيسية</button></div>' +
+      (game.reached != null ? '<button class="btn ghost block" id="oops" style="margin-top:8px">' + ic('undo') + ' النقطة الأخيرة كانت غلط؟ رجّعها وكمّل</button>' : '');
     on('again', () => startGame(game.type, game.players.map((p) => p.name), game.limit, game.levelMode, game.cats));
     on('home', () => go('home'));
+    on('oops', () => {
+      const h = game.history.pop(); if (h) game.players[h.i].score -= h.d;
+      game.reached = null; game.cheered = false; go('game');
+    });
     if (!game.cheered) { game.cheered = true; if (!allTie) { cheer(); confetti(); } }
   }
 
