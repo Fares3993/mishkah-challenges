@@ -385,3 +385,13 @@ input::placeholder { color: var(--faint); }
 .selbar .row2 .btn { flex: 1; }
 .selbar .row2 .btn.ghost { flex: 0 0 44px; }
 .btn:disabled { opacity: .45; }
+
+/* ---------- الحساب ---------- */
+.acct .who { display: flex; align-items: center; gap: 12px; }
+.acct .who img { width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--gold); object-fit: cover; }
+.acct .who b { display: block; font-size: 17px; }
+.acct .who small { display: block; color: var(--muted); font-size: 13px; }
+.acct .row2 { display: flex; gap: 8px; margin-top: 10px; }
+.acct .row2 .btn { flex: 1; }
+.gbtn { background: #fff !important; color: #1f1f1f !important; border: 0 !important; font-weight: 800; }
+.gbtn .g { font: 900 20px/1 Arial, sans-serif; background: conic-gradient(from -45deg, #ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); -webkit-background-clip: text; background-clip: text; color: transparent; }

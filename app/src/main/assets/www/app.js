@@ -27,6 +27,7 @@
     crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/>',
     src: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/>',
     chev: '<path d="M15 6l-6 6 6 6"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     flag: '<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>',
     odd: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="17.5" r="3.5"/>',
@@ -85,7 +86,7 @@
     }
     return m;
   }
-  function setAsked(type, m) { store.set('asked_' + type, m); }
+  function setAsked(type, m) { store.set('asked_' + type, m); store.set('localUpdated', Date.now()); cloudPushSoon(); }
 
   // صور اللاعبين: { الاسم: صورة صغيرة مربعة (data URL) }
   let photoCache = null;
@@ -187,6 +188,79 @@
     }
     return fetch(url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
   }
+  // نداء أي دالة في الجافا بترجع نتيجتها في callback
+  function nativeCall(method, args, ms) {
+    return new Promise((resolve, reject) => {
+      if (!Bridge || !Bridge[method]) return reject(new Error('unavailable'));
+      const id = 'cb' + (++cbN); pending[id] = { resolve, reject };
+      Bridge[method].apply(Bridge, (args || []).concat([id]));
+      setTimeout(() => { if (pending[id]) { delete pending[id]; reject(new Error('timeout')); } }, ms || 30000);
+    });
+  }
+
+  // ---------- الحساب والمزامنة ----------
+  // الأسئلة اللي اتسألت بتتحفظ على الموبايل، ولو اليوزر داخل بحساب جوجل بتتحفظ كمان على حسابه
+  // (Firestore: users/{uid} = { state, updatedAt }) عشان متضيعش لو غيّر الموبايل أو مسح التطبيق.
+  const canSync = () => !!(Bridge && Bridge.signIn);
+  let account = null, syncState = '', pushTimer = null;
+  try { account = canSync() && Bridge.user() ? JSON.parse(Bridge.user()) : null; } catch (e) { account = null; }
+  const localState = () => { const o = {}; BASE.forEach((k) => { o[k] = asked(k); }); return o; };
+  function applyState(st) { BASE.forEach((k) => { if (st && st[k]) store.set('asked_' + k, st[k]); }); }
+  function cloudPushSoon() {
+    if (!account) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(cloudPush, 1500);
+  }
+  async function cloudPush() {
+    if (!account) return;
+    try {
+      await nativeCall('cloudSave', [JSON.stringify(localState()), store.get('localUpdated', Date.now())]);
+      store.set('syncedAt', Date.now()); syncState = 'ok';
+    } catch (e) { syncState = 'err'; }
+    if (screen === 'settings') renderSettings();
+  }
+  async function cloudLoad() { return JSON.parse(await nativeCall('cloudLoad', [], 20000)); }
+  // أول ما التطبيق يفتح: لو الحساب فيه تعديلات أحدث من الموبايل ناخدها، ولو العكس نرفع
+  async function cloudPull() {
+    if (!account) return;
+    try {
+      const r = await cloudLoad();
+      const local = store.get('localUpdated', 0);
+      if (r.exists && r.updatedAt > local && r.state) {
+        applyState(JSON.parse(r.state)); store.set('localUpdated', r.updatedAt); store.set('syncedAt', Date.now()); syncState = 'ok';
+        if (screen === 'home' || screen === 'settings' || screen === 'bank') render();
+      } else if (!r.exists || local > r.updatedAt) await cloudPush();
+      else { syncState = 'ok'; store.set('syncedAt', Date.now()); }
+    } catch (e) { syncState = 'err'; }
+  }
+  // بعد تسجيل الدخول: بندمج اللي على الموبايل مع اللي على الحساب (السؤال اللي اتسأل في أي مكان يفضل متعلّم)
+  async function signIn() {
+    try {
+      account = JSON.parse(await nativeCall('signIn', [], 120000));
+    } catch (e) {
+      if (e.message !== 'cancelled') toast('مقدرتش أسجل الدخول — اتأكد من النت وجرب تاني', 3500);
+      return;
+    }
+    try {
+      const r = await cloudLoad();
+      const remote = r.exists && r.state ? JSON.parse(r.state) : {};
+      BASE.forEach((k) => {
+        const m = Object.assign({}, remote[k] || {}), mine = asked(k);
+        Object.keys(mine).forEach((id) => { m[id] = Math.max(m[id] || 0, mine[id] || 0); });
+        store.set('asked_' + k, m);
+      });
+      store.set('localUpdated', Date.now());
+      await cloudPush();
+      toast('أهلًا ' + (account.name || '') + ' — أسئلتك بقت محفوظة على حسابك ✅', 3500);
+    } catch (e) { syncState = 'err'; toast('دخلت، بس مقدرتش أوصل لبياناتك دلوقتي — هنحاول تاني', 3500); }
+    render();
+  }
+  async function signOut() {
+    if (!(await confirmBox('تخرج من حسابك؟ الأسئلة اللي اتسألت هتفضل على الموبايل ده ومحفوظة على حسابك.', 'اخرج', 'لأ'))) return;
+    try { await nativeCall('signOut', [], 15000); } catch (e) { /* نكمل */ }
+    account = null; syncState = ''; render(); toast('خرجت من حسابك');
+  }
+
   const appVersion = () => (Bridge && Bridge.appVersion ? Bridge.appVersion() : (window.APP_VERSION || '0'));
   function openUrl(url) { if (Bridge && Bridge.openUrl) Bridge.openUrl(url); else window.open(url, '_blank'); }
 
@@ -692,10 +766,25 @@
   }
 
   // ---------- الإعدادات ----------
+  function accountPanel() {
+    if (!canSync()) return '';
+    if (!account) {
+      return '<div class="panel acct"><h3>' + ic('user') + ' حسابك</h3>' +
+        '<p class="hint" style="margin-top:0">سجّل الدخول بجوجل عشان الأسئلة اللي اتسألت تتحفظ على حسابك، ومتضيعش لو غيرت الموبايل أو مسحت التطبيق.</p>' +
+        '<button class="btn block gbtn" id="gIn"><span class="g">G</span> سجّل الدخول بجوجل</button></div>';
+    }
+    const at = store.get('syncedAt', 0);
+    return '<div class="panel acct"><h3>' + ic('user') + ' حسابك</h3>' +
+      '<div class="who">' + (account.photo ? '<img src="' + esc(account.photo) + '" alt="">' : '<span class="av md"><b>' + esc((account.name || account.email || '?').charAt(0)) + '</b></span>') +
+      '<div><b>' + esc(account.name || '') + '</b><small class="ltr">' + esc(account.email || '') + '</small></div></div>' +
+      '<p class="hint">' + (syncState === 'err' ? '⚠️ آخر مزامنة ماكملتش — هنحاول تاني لوحدنا لما النت يرجع.' : at ? '✅ متزامن — آخر مرة: ' + new Date(at).toLocaleString('ar-EG') : 'بيتزامن...') + '</p>' +
+      '<div class="row2"><button class="btn sm" id="gSync">' + ic('redo') + ' زامن دلوقتي</button><button class="btn sm danger" id="gOut">خروج</button></div></div>';
+  }
   function renderSettings() {
     const last = store.get('lastCheck', 0);
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>الإعدادات</h2></div>' +
+      accountPanel() +
       '<div class="panel"><h3>' + ic('book') + ' بنك الأسئلة</h3>' +
       BASE.map((k) => {
         const n = TYPES[k].bank().length, r = remaining(k);
@@ -710,6 +799,9 @@
       '<div class="panel"><h3>' + ic('redo') + ' البداية من الأول</h3><button class="btn danger block" id="resetAll">رجّع كل الأسئلة في كل التحديات</button></div>' +
       '<p class="hint" style="text-align:center">تحديات المشكاة</p>';
     on('back', () => go('home'));
+    on('gIn', signIn);
+    on('gOut', signOut);
+    on('gSync', () => { const b = document.getElementById('gSync'); b.disabled = true; cloudPull().finally(() => { if (screen === 'settings') renderSettings(); }); });
     app.querySelectorAll('.row-link').forEach((b) => { b.onclick = () => { bankType = b.dataset.type; bankFilter = 'all'; bankQuery = ''; bankCat = ''; bankSel = null; bankLimit = 60; bankFrom = 'settings'; go('bank'); }; });
     on('chk', () => { const b = document.getElementById('chk'); b.disabled = true; checkUpdate(true).finally(() => { if (screen === 'settings') renderSettings(); }); });
     on('resetAll', async () => {
@@ -721,4 +813,5 @@
 
   render();
   setTimeout(() => checkUpdate(false), 800);
+  setTimeout(cloudPull, 400);
 })();

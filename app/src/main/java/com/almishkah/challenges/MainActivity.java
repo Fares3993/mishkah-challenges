@@ -20,7 +20,32 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.credentials.ClearCredentialStateRequest;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.ClearCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
+
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.GoogleAuthProvider;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.FirebaseFirestore;
+
 import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.Executor;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -40,6 +65,50 @@ public class MainActivity extends Activity {
     private static final int PICK_IMAGE = 42;
     private ValueCallback<Uri[]> fileCb; // اختيار صورة اللاعب
 
+    // ---------- Firebase (مشروع almishkah-app) ----------
+    // القيم دي بتتنشر جوه أي تطبيق Firebase ومش سرية — الحماية في قواعد Firestore (كل يوزر يوصل لبياناته بس)
+    private static final String FB_API_KEY = "AIzaSyDIYMYsybqa9N9-9T8ck92n_s-MOji8Hvg";
+    private static final String FB_APP_ID = "1:1064467500192:android:8483bfdc60aecc77f80dc5";
+    private static final String FB_PROJECT = "almishkah-app";
+    private static final String FB_SENDER = "1064467500192";
+    private static final String WEB_CLIENT_ID = "1064467500192-rbuij4ib98grk65v9rh3jnksonps6jjl.apps.googleusercontent.com";
+    private FirebaseAuth auth;
+    private FirebaseFirestore db;
+    private final Executor onMain = r -> main.post(r);
+
+    private void initFirebase() {
+        try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this, new FirebaseOptions.Builder()
+                        .setApiKey(FB_API_KEY).setApplicationId(FB_APP_ID)
+                        .setProjectId(FB_PROJECT).setGcmSenderId(FB_SENDER)
+                        .setStorageBucket(FB_PROJECT + ".firebasestorage.app").build());
+            }
+            auth = FirebaseAuth.getInstance();
+            db = FirebaseFirestore.getInstance();
+        } catch (Exception e) {
+            auth = null; db = null;
+        }
+    }
+
+    private String userJson() {
+        FirebaseUser u = auth == null ? null : auth.getCurrentUser();
+        if (u == null) return "";
+        try {
+            JSONObject o = new JSONObject();
+            o.put("uid", u.getUid());
+            o.put("email", u.getEmail() == null ? "" : u.getEmail());
+            o.put("name", u.getDisplayName() == null ? "" : u.getDisplayName());
+            o.put("photo", u.getPhotoUrl() == null ? "" : u.getPhotoUrl().toString());
+            return o.toString();
+        } catch (Exception e) { return ""; }
+    }
+
+    private DocumentReference userDoc() {
+        FirebaseUser u = auth == null ? null : auth.getCurrentUser();
+        return (u == null || db == null) ? null : db.collection("users").document(u.getUid());
+    }
+
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +126,7 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);
         s.setMediaPlaybackRequiresUserGesture(false);
 
+        initFirebase();
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -130,6 +200,80 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public String user() { return userJson(); }
+
+        @JavascriptInterface
+        public void signIn(final String cbId) {
+            if (auth == null) { deliver(cbId, false, "firebase"); return; }
+            main.post(() -> {
+                GetSignInWithGoogleOption opt = new GetSignInWithGoogleOption.Builder(WEB_CLIENT_ID).build();
+                GetCredentialRequest req = new GetCredentialRequest.Builder().addCredentialOption(opt).build();
+                CredentialManager.create(MainActivity.this).getCredentialAsync(MainActivity.this, req, null, onMain,
+                        new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                            @Override
+                            public void onResult(GetCredentialResponse r) {
+                                Credential c = r.getCredential();
+                                if (!(c instanceof CustomCredential) || !GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(c.getType())) {
+                                    deliver(cbId, false, "unsupported");
+                                    return;
+                                }
+                                String token;
+                                try { token = GoogleIdTokenCredential.createFrom(((CustomCredential) c).getData()).getIdToken(); }
+                                catch (Exception e) { deliver(cbId, false, "token"); return; }
+                                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).addOnCompleteListener(t -> {
+                                    if (t.isSuccessful()) deliver(cbId, true, userJson());
+                                    else deliver(cbId, false, "auth: " + (t.getException() == null ? "" : t.getException().getMessage()));
+                                });
+                            }
+
+                            @Override
+                            public void onError(GetCredentialException e) {
+                                deliver(cbId, false, e instanceof GetCredentialCancellationException ? "cancelled" : e.getClass().getSimpleName() + ": " + e.getMessage());
+                            }
+                        });
+            });
+        }
+
+        @JavascriptInterface
+        public void signOut(final String cbId) {
+            if (auth != null) auth.signOut();
+            main.post(() -> CredentialManager.create(MainActivity.this).clearCredentialStateAsync(new ClearCredentialStateRequest(), null, onMain,
+                    new CredentialManagerCallback<Void, ClearCredentialException>() {
+                        @Override public void onResult(Void v) { deliver(cbId, true, ""); }
+                        @Override public void onError(ClearCredentialException e) { deliver(cbId, true, ""); }
+                    }));
+        }
+
+        // بيانات اليوزر: { state: نص JSON بالأسئلة اللي اتسألت, updatedAt: وقت آخر تعديل }
+        @JavascriptInterface
+        public void cloudLoad(final String cbId) {
+            DocumentReference d = userDoc();
+            if (d == null) { deliver(cbId, false, "signed-out"); return; }
+            d.get().addOnCompleteListener(t -> {
+                if (!t.isSuccessful() || t.getResult() == null) { deliver(cbId, false, "load"); return; }
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("exists", t.getResult().exists());
+                    String st = t.getResult().getString("state");
+                    Long up = t.getResult().getLong("updatedAt");
+                    o.put("state", st == null ? "" : st);
+                    o.put("updatedAt", up == null ? 0 : up);
+                    deliver(cbId, true, o.toString());
+                } catch (Exception e) { deliver(cbId, false, "load"); }
+            });
+        }
+
+        @JavascriptInterface
+        public void cloudSave(final String state, final double updatedAt, final String cbId) {
+            DocumentReference d = userDoc();
+            if (d == null) { deliver(cbId, false, "signed-out"); return; }
+            Map<String, Object> m = new HashMap<>();
+            m.put("state", state);
+            m.put("updatedAt", (long) updatedAt);
+            d.set(m).addOnCompleteListener(t -> deliver(cbId, t.isSuccessful(), t.isSuccessful() ? "" : "save"));
+        }
+
         @JavascriptInterface
         public String appVersion() {
             try {
