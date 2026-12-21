@@ -36,10 +36,10 @@
     whowins: { title: 'مين يكسب', icon: 'trophy', desc: 'سؤال وإجابة — صح بنقطة وغلط بخصم', bank: () => window.BANK_WHOWINS || [] },
     truths: { title: '٣ صح وواحدة غلط', icon: 'scale', desc: '٤ جمل، طلّع الغلطة وصححها', bank: () => window.BANK_TRUTHS || [] },
     whoami: { title: 'مين أنا؟', icon: 'search', desc: 'أدلة بتظهر واحد ورا التاني', bank: () => window.BANK_WHOAMI || [] },
-    odd: { title: 'مين الغريب؟', icon: 'odd', desc: '٤ حاجات، واحدة بس ملهاش مكان وسطهم', bank: () => window.BANK_ODD || [] },
-    link: { title: 'إيه اللي يجمعهم؟', icon: 'link', desc: '٣ أدلة، اعرف الرابط اللي بينهم', bank: () => window.BANK_LINK || [] },
+    odd: { title: 'الصياد', icon: 'odd', desc: '٤ حاجات، اصطاد الغريب اللي ملوش مكان وسطهم', bank: () => window.BANK_ODD || [] },
+    link: { title: 'كلمة السر', icon: 'link', desc: '٣ أدلة، اعرف الرابط اللي بينهم', bank: () => window.BANK_LINK || [] },
     // الخلطة مالهاش بنك لوحدها: بتسحب من بنوك التحديات التانية وبتعلّم السؤال هناك إنه اتسأل
-    mix: { title: 'خلطة المشكاة', icon: 'shuffle', desc: 'سؤال من كل تحدي — بترتيب عشوائي', mix: true, bank: () => [] }
+    mix: { title: 'لمّ المنهج', icon: 'shuffle', desc: 'سؤال من كل تحدي — بترتيب عشوائي', mix: true, bank: () => [] }
   };
   const BASE = Object.keys(TYPES).filter((k) => !TYPES[k].mix);
   const LEVELS = [
