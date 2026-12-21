@@ -18,6 +18,9 @@
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
     redo: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    tag: '<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/>',
     next: '<path d="M15 6l-6 6 6 6"/>',
@@ -48,6 +51,16 @@
     { key: 'متوسط', cls: 'm', dots: 2 },
     { key: 'صعب', cls: 'h', dots: 3 }
   ];
+  // نفس ترتيب CATS في tools/build_data.py
+  const CATS = ['القرآن', 'السيرة النبوية', 'الخلفاء الراشدين', 'الصحابة', 'قصص الأنبياء', 'قصص الحيوان', 'معجزات القرآن',
+    'العبادات', 'العقيدة', 'الآخرة', 'الأحاديث', 'الأخلاق', 'الأذكار', 'التاريخ', 'العلماء', 'الأماكن', 'عام'];
+  let catSel = []; // التصنيفات المختارة للتحدي الحالي (فاضية = الكل)
+  const catOk = (q) => !catSel.length || (q.tags || [q.cat]).some((t) => catSel.indexOf(t) >= 0);
+  const typesOf = (type) => (TYPES[type].mix ? BASE : [type]);
+  const catCount = (type, c, sel) => typesOf(type).reduce((n, k) => n + TYPES[k].bank().filter((q) => {
+    const tg = q.tags || [q.cat];
+    return c ? tg.indexOf(c) >= 0 : (!sel.length || tg.some((t) => sel.indexOf(t) >= 0));
+  }).length, 0);
   const lvlInfo = (k) => LEVELS.find((l) => l.key === k) || LEVELS[1];
   const lvlBadge = (k) => {
     const L = lvlInfo(k);
@@ -73,6 +86,40 @@
     return m;
   }
   function setAsked(type, m) { store.set('asked_' + type, m); }
+
+  // صور اللاعبين: { الاسم: صورة صغيرة مربعة (data URL) }
+  let photoCache = null;
+  const photos = () => photoCache || (photoCache = store.get('photos', {}));
+  function savePhotos(p) {
+    photoCache = p;
+    try { store.set('photos', p); } catch (e) { toast('المساحة مش كفاية للصورة دي'); }
+  }
+  function avatar(name, cls) {
+    const ph = photos()[name];
+    return '<span class="av ' + (cls || '') + '">' + (ph ? '<img src="' + ph + '" alt="">' : '<b>' + esc(String(name).trim().charAt(0)) + '</b>') + '</span>';
+  }
+  function pickPhoto(name, done) {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          // بنقص الصورة مربع من النص ونصغرها عشان متتقلش التخزين
+          const S = 256, k = Math.min(img.width, img.height), c = document.createElement('canvas');
+          c.width = c.height = S;
+          c.getContext('2d').drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, S, S);
+          const p = Object.assign({}, photos()); p[name] = c.toDataURL('image/jpeg', 0.82); savePhotos(p); done();
+        };
+        img.onerror = () => toast('مقدرتش أفتح الصورة دي');
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    };
+    inp.click();
+  }
   function remaining(type) {
     if (TYPES[type].mix) return BASE.reduce((n, k) => n + remaining(k), 0);
     const m = asked(type);
@@ -87,7 +134,7 @@
   // التنوين المتتابع بيتكتب في المصدر بحروف الخط مش بيعرفها، فبنحوّله لحروفه القياسية
   const QTN = { '\u0656': '\u08F2', '\u0657': '\u08F0', '\u065E': '\u08F1' };
   const qx = (s) => QRX.test(String(s)) ? '<span class="qr">' + esc(String(s).replace(/[\u0656\u0657\u065E]/g, (c) => QTN[c])) + '</span>' : esc(s);
-  const norm = (s) => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  const norm = (s) => String(s || '').replace(/[\u064B-\u065F\u0670\u0640\u06D6-\u06ED\u08F0-\u08F2]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/["«»“”]/g, '').toLowerCase();
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; }
   function timeAgo(t) {
@@ -178,7 +225,7 @@
   // ---------- اختيار السؤال (مخلوط بين الدرجات) ----------
   // الخلطة: بتختار تحدي عشوائي (غير اللي قبله لو ينفع) وبتسحب منه سؤال عادي
   function nextMixQuestion(levelMode, lastLevel, lastType) {
-    const inMode = (q) => levelMode === 'mix' || q.level === levelMode;
+    const inMode = (q) => (levelMode === 'mix' || q.level === levelMode) && catOk(q);
     const has = BASE.filter((k) => TYPES[k].bank().some(inMode));
     if (!has.length) throw new Error('مفيش أسئلة');
     const fresh = has.filter((k) => { const m = asked(k); return TYPES[k].bank().some((q) => inMode(q) && !(q.id in m)); });
@@ -191,7 +238,7 @@
     const bank = TYPES[type].bank();
     if (!bank.length) throw new Error('مفيش أسئلة');
     let m = asked(type);
-    const inMode = (q) => levelMode === 'mix' || q.level === levelMode;
+    const inMode = (q) => (levelMode === 'mix' || q.level === levelMode) && catOk(q);
     let pool = bank.filter((q) => inMode(q) && !(q.id in m));
     let cycleReset = false;
     if (!pool.length) {
@@ -218,7 +265,7 @@
     if (modalClose) { modalClose(); return true; }
     if (screen === 'home') return false;
     if (screen === 'game') { quitGame(); return true; }
-    if (screen === 'bank') { go(bankFrom); return true; }
+    if (screen === 'bank') { if (bankSel) { bankSel = null; renderBank(); return true; } go(bankFrom); return true; }
     go('home'); return true;
   };
   function go(s) { screen = s; render(); window.scrollTo(0, 0); }
@@ -256,7 +303,9 @@
       '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>' + T.title + '</h2></div>' +
       '<div class="panel"><h3>مين بيلاعب مين؟</h3><div class="chips" id="chips"></div>' +
       '<div class="add-row"><input id="newName" placeholder="اسم لاعب جديد" maxlength="20"><button class="btn pri sm" id="addBtn">' + ic('plus') + ' إضافة</button></div>' +
-      '<p class="hint">دوس على الاسم عشان تختاره — ودوسة طويلة تمسحه.</p></div>' +
+      '<p class="hint">دوس على الاسم عشان تختاره — ودوسة طويلة تمسحه.</p>' +
+      '<div class="pics" id="pics"></div></div>' +
+      '<div class="panel"><h3>' + ic('tag') + ' التصنيفات</h3><div class="chips" id="cats"></div><p class="hint" id="catHint"></p></div>' +
       '<div class="panel"><h3>عدد الأسئلة</h3><div class="seg" id="segCount">' +
       [5, 10, 15, 20, 30, 0].map((n) => '<button data-v="' + n + '" class="' + (n === count ? 'on' : '') + '">' + (n || 'مفتوح') + '</button>').join('') + '</div></div>' +
       '<div class="panel"><h3>الصعوبة</h3><div class="seg" id="segLevel">' +
@@ -266,8 +315,45 @@
       '<button class="btn pri block" id="start" style="min-height:58px;font-size:19px">يلا نبدأ</button>';
 
     const chips = document.getElementById('chips');
+    let cats = (store.get('cats', []) || []).filter((c) => CATS.indexOf(c) >= 0);
+    function drawCats() {
+      const box = document.getElementById('cats');
+      const avail = CATS.map((c) => [c, catCount(setupType, c, [])]).filter((x) => x[1] > 0);
+      cats = cats.filter((c) => avail.some((x) => x[0] === c));
+      box.innerHTML = '<button class="chip ' + (cats.length ? '' : 'on') + '" data-c="">الكل</button>' +
+        avail.map(([c, n]) => '<button class="chip ' + (cats.indexOf(c) >= 0 ? 'on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + ' <small>' + n + '</small></button>').join('');
+      box.querySelectorAll('.chip').forEach((b) => {
+        b.onclick = () => {
+          const c = b.dataset.c;
+          if (!c) cats = [];
+          else { const i = cats.indexOf(c); i >= 0 ? cats.splice(i, 1) : cats.push(c); }
+          store.set('cats', cats); drawCats();
+        };
+      });
+      const n = catCount(setupType, null, cats);
+      document.getElementById('catHint').textContent = cats.length ? 'فيه ' + n + ' سؤال في التصنيفات اللي اخترتها — تقدر تختار أكتر من تصنيف.' : 'كل التصنيفات — تقدر تختار تصنيف واحد أو أكتر.';
+      document.getElementById('start').disabled = !selected.length || !n;
+    }
+    function drawPics() {
+      const box = document.getElementById('pics');
+      box.innerHTML = selected.length ? selected.map((p) => '<button class="pic" data-p="' + esc(p) + '">' + avatar(p) + '<span class="cam">' + ic('cam') + '</span><small>' + esc(p) + '</small></button>').join('') +
+        '<p class="hint">دوس على الصورة عشان تغيرها — ودوسة طويلة تشيلها.</p>' : '';
+      box.querySelectorAll('.pic').forEach((b) => {
+        const name = b.dataset.p; let t = null, long = false;
+        const del = async () => {
+          if (!photos()[name]) return;
+          if (!(await confirmBox('تشيل صورة "' + name + '"؟', 'شيلها', 'لأ'))) return;
+          const ph = Object.assign({}, photos()); delete ph[name]; savePhotos(ph); draw();
+        };
+        b.addEventListener('touchstart', () => { long = false; t = setTimeout(() => { long = true; del(); }, 650); }, { passive: true });
+        b.addEventListener('touchend', () => clearTimeout(t));
+        b.addEventListener('touchmove', () => clearTimeout(t), { passive: true });
+        b.addEventListener('contextmenu', (e) => { e.preventDefault(); del(); });
+        b.onclick = () => { if (!long) pickPhoto(name, draw); };
+      });
+    }
     function draw() {
-      chips.innerHTML = players.map((p) => '<button class="chip ' + (selected.indexOf(p) >= 0 ? 'on' : '') + '" data-p="' + esc(p) + '">' + esc(p) + '</button>').join('');
+      chips.innerHTML = players.map((p) => '<button class="chip ' + (selected.indexOf(p) >= 0 ? 'on' : '') + '" data-p="' + esc(p) + '">' + avatar(p, 'xs') + esc(p) + '</button>').join('');
       chips.querySelectorAll('.chip').forEach((c) => {
         const name = c.dataset.p; let t = null, long = false;
         c.addEventListener('touchstart', () => { long = false; t = setTimeout(() => { long = true; remove(name); }, 650); }, { passive: true });
@@ -281,11 +367,12 @@
           store.set('selected', selected); draw();
         };
       });
-      document.getElementById('start').disabled = !selected.length;
+      drawPics(); drawCats();
     }
     async function remove(name) {
       if (!(await confirmBox('تمسح "' + name + '" من قائمة اللاعبين؟', 'امسح', 'لأ'))) return;
       players.splice(players.indexOf(name), 1); selected = selected.filter((p) => p !== name);
+      const ph = Object.assign({}, photos()); delete ph[name]; savePhotos(ph);
       store.set('players', players); store.set('selected', selected); draw();
     }
     function add() {
@@ -307,12 +394,13 @@
         };
       });
     });
-    on('start', () => startGame(setupType, selected.slice(), store.get('count', 10), store.get('level', 'mix')));
+    on('start', () => startGame(setupType, selected.slice(), store.get('count', 10), store.get('level', 'mix'), cats.slice()));
   }
 
   // ---------- اللعب ----------
-  function startGame(type, names, limit, levelMode) {
-    game = { type, qt: type, players: names.map((n) => ({ name: n, score: 0 })), history: [], limit, levelMode, asked: 0, q: null, revealed: false, clues: 1, order: null, lastLevel: null };
+  function startGame(type, names, limit, levelMode, cats) {
+    catSel = cats || [];
+    game = { type, qt: type, players: names.map((n) => ({ name: n, score: 0 })), history: [], limit, levelMode, cats: catSel, asked: 0, q: null, revealed: false, clues: 1, order: null, lastLevel: null, cheered: false };
     go('game'); loadNext();
   }
   function loadNext() {
@@ -327,7 +415,7 @@
     } catch (e) { toast('حصلت مشكلة: ' + e.message, 4000); }
     renderGame(); window.scrollTo(0, 0);
   }
-  function score(i, d) { game.players[i].score += d; game.history.push({ i, d }); renderGame(i); }
+  function score(i, d) { game.players[i].score += d; game.history.push({ i, d }); renderGame({ i, d }); }
   function undo() {
     const h = game.history.pop();
     if (!h) return toast('مفيش نقط ترجعها');
@@ -344,15 +432,16 @@
 
     const board = '<div class="board">' + g.players.map((p, i) => {
       const lead = leads && p.score === max;
-      return '<div class="pl ' + (lead ? 'lead' : '') + '"><div class="n">' + (lead ? ic('crown') : '') + esc(p.name) + '</div>' +
-        '<div class="s ltr ' + (p.score < 0 ? 'neg' : '') + (bumped === i ? ' bump' : '') + '">' + String(p.score).replace('-', '−') + '</div>' +
+      const hit = bumped && bumped.i === i;
+      return '<div class="pl ' + (lead ? 'lead' : '') + (hit ? (bumped.d > 0 ? ' fl-up' : ' fl-down') : '') + '">' + avatar(p.name, 'sm') + '<div class="n">' + (lead ? ic('crown') : '') + esc(p.name) + '</div>' +
+        '<div class="s ltr ' + (p.score < 0 ? 'neg' : '') + (hit ? ' bump' : '') + '">' + String(p.score).replace('-', '−') + '</div>' +
         '<div class="a"><button class="plus" data-i="' + i + '" data-d="1">+1</button><button class="minus" data-i="' + i + '" data-d="-1">−1</button></div></div>';
     }).join('') + '</div>';
 
     let body = '', ctrl = '';
     if (!q) body = '<div class="qc loading"><div class="spinner"></div></div>';
     else {
-      const head = '<div class="qhead">' + (T.mix ? '<span class="tag from">' + ic(TYPES[qt].icon) + esc(TYPES[qt].title) + '</span>' : '') + lvlBadge(q.level) + (q.cat ? '<span class="tag">' + esc(q.cat) + '</span>' : '') +
+      const head = '<div class="qhead">' + (T.mix ? '<span class="tag from">' + ic(TYPES[qt].icon) + esc(TYPES[qt].title) + '</span>' : '') + lvlBadge(q.level) + (q.cat ? '<span class="tag">' + esc((catSel.length && (q.tags || []).find((t) => catSel.indexOf(t) >= 0)) || q.cat) + '</span>' : '') +
         (qt === 'whoami' && !g.revealed ? '<span class="tip">دليل ' + g.clues + ' من ' + q.clues.length + '</span>' : '') +
         (qt === 'truths' && !g.revealed ? '<span class="tip">واحدة بس غلط</span>' : '') +
         (qt === 'odd' && !g.revealed ? '<span class="tip">واحدة بس غريبة</span>' : '') +
@@ -403,21 +492,72 @@
   function renderResults() {
     if (!game) return go('home');
     const ranked = game.players.slice().sort((a, b) => b.score - a.score);
-    const top = ranked[0];
-    const tie = ranked.length > 1 && ranked[1].score === top.score;
+    const top = ranked[0].score;
+    const winners = ranked.filter((p) => p.score === top);
+    const solo = ranked.length === 1;
+    const tie = !solo && winners.length > 1;
+    const allTie = tie && winners.length === ranked.length;
+    const pts = (n) => String(n).replace('-', '−');
+    const stage = '<div class="stage">' + winners.map((p) =>
+      '<div class="champ">' + '<span class="crown">' + ic('crown') + '</span>' + avatar(p.name, 'xl') + '<b>' + esc(p.name) + '</b><span class="sc ltr">' + pts(p.score) + '</span></div>').join('') + '</div>';
+    const losers = ranked.filter((p) => winners.indexOf(p) < 0);
     app.innerHTML =
-      '<div class="winner"><div class="trophy">' + ic(tie ? 'scale' : 'trophy') + '</div><h1>' + (tie ? 'تعادل!' : esc(top.name)) + '</h1><p>' + (tie ? 'محدش كسب المرة دي' : 'كسب التحدي 🎉') + '</p></div>' +
-      '<div class="panel">' + ranked.map((p, i) =>
-        '<div class="rank ' + (i === 0 && !tie ? 'first' : '') + '"><span class="pos">' + (i + 1) + '</span><span class="nm">' + esc(p.name) + '</span><span class="pts ltr">' + String(p.score).replace('-', '−') + '</span></div>').join('') +
-      '<p class="hint">اتسأل ' + game.asked + ' سؤال في ' + TYPES[game.type].title + '</p></div>' +
+      '<canvas id="confetti"></canvas>' +
+      '<div class="poster">' +
+      '<div class="pt-title">' + (allTie ? 'تعادل!' : tie ? 'تعادل على المركز الأول' : solo ? 'خلصت التحدي 🎉' : 'الكسبان 🎉') + '</div>' +
+      stage +
+      (losers.length ? '<div class="losers">' + losers.map((p) =>
+        '<div class="lose">' + avatar(p.name, 'md gray') + '<b>' + esc(p.name) + '</b><span class="ltr">' + pts(p.score) + '</span></div>').join('') + '</div>' : '') +
+      '<div class="pt-foot"><img src="logo.jpg" alt=""><span>' + esc(TYPES[game.type].title) + ' · ' + game.asked + ' سؤال</span></div>' +
+      '</div>' +
       '<div class="spacer"></div>' +
       '<div class="ctrl"><button class="btn pri" id="again">' + ic('redo') + ' نلعب تاني</button><button class="btn" id="home">الرئيسية</button></div>';
-    on('again', () => startGame(game.type, game.players.map((p) => p.name), game.limit, game.levelMode));
+    on('again', () => startGame(game.type, game.players.map((p) => p.name), game.limit, game.levelMode, game.cats));
     on('home', () => go('home'));
+    if (!game.cheered) { game.cheered = true; if (!allTie) { cheer(); confetti(); } }
+  }
+
+  // صوت الفوز — بيتعمل بالكود من غير ملفات صوت
+  let actx = null;
+  function cheer() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const t0 = actx.currentTime + 0.05;
+      const notes = [[523.25, 0, .16], [659.25, .16, .16], [783.99, .32, .16], [1046.5, .48, .5], [783.99, .7, .14], [1046.5, .84, .7]];
+      notes.forEach(([f, at, d]) => {
+        [1, 2].forEach((h) => {
+          const o = actx.createOscillator(), g = actx.createGain();
+          o.type = h === 1 ? 'triangle' : 'sine'; o.frequency.value = f * h;
+          g.gain.setValueAtTime(0, t0 + at);
+          g.gain.linearRampToValueAtTime(h === 1 ? .22 : .06, t0 + at + .02);
+          g.gain.exponentialRampToValueAtTime(.0008, t0 + at + d + .25);
+          o.connect(g).connect(actx.destination); o.start(t0 + at); o.stop(t0 + at + d + .3);
+        });
+      });
+    } catch (e) { /* لو الصوت مش متاح نكمل عادي */ }
+  }
+  function confetti() {
+    const c = document.getElementById('confetti'); if (!c) return;
+    const dpr = window.devicePixelRatio || 1, W = window.innerWidth, H = window.innerHeight;
+    c.width = W * dpr; c.height = H * dpr; const x = c.getContext('2d'); x.scale(dpr, dpr);
+    const cols = ['#F1D38A', '#E3B75A', '#C99A3E', '#7BD88F', '#ffffff', '#E9A3A3'];
+    const ps = Array.from({ length: 140 }, () => ({ x: Math.random() * W, y: -20 - Math.random() * H * .6, vx: (Math.random() - .5) * 2.2, vy: 2 + Math.random() * 3.2,
+      r: Math.random() * Math.PI, vr: (Math.random() - .5) * .3, w: 6 + Math.random() * 6, h: 4 + Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)] }));
+    const t0 = performance.now();
+    (function step(t) {
+      if (!document.body.contains(c)) return;
+      const k = (t - t0) / 1000; x.clearRect(0, 0, W, H);
+      ps.forEach((p) => {
+        p.x += p.vx; p.y += p.vy; p.r += p.vr; p.vy += .03;
+        x.save(); x.globalAlpha = Math.max(0, 1 - Math.max(0, k - 3.2) / 1.2); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); x.restore();
+      });
+      if (k < 4.4) requestAnimationFrame(step); else x.clearRect(0, 0, W, H);
+    })(t0);
   }
 
   // ---------- بنك الأسئلة ----------
-  let bankFilter = 'all', bankQuery = '', bankLimit = 60, bankOpen = {};
+  let bankFilter = 'all', bankQuery = '', bankLimit = 60, bankOpen = {}, bankCat = '', bankSel = null; // bankSel: Set لما وضع التحديد شغال
   function itemText(type, q) {
     if (type === 'whowins') return q.q + ' ' + q.a;
     if (type === 'truths') return q.truths.join(' ') + ' ' + q.lie + ' ' + q.fix;
@@ -431,7 +571,13 @@
     let list = bank;
     if (bankFilter === 'asked') list = list.filter((q) => q.id in m).sort((a, b) => (m[b.id] || 0) - (m[a.id] || 0));
     else if (bankFilter !== 'all') list = list.filter((q) => q.level === bankFilter);
-    if (bankQuery) { const nq = norm(bankQuery); list = list.filter((q) => norm(itemText(type, q)).indexOf(nq) >= 0); }
+    if (bankCat) list = list.filter((q) => (q.tags || [q.cat]).indexOf(bankCat) >= 0);
+    if (bankQuery) {
+      // كل كلمة في البحث لازم تكون موجودة في السؤال (بأي ترتيب)
+      const words = norm(bankQuery).split(/\s+/).filter(Boolean);
+      list = list.filter((q) => { const t = norm(itemText(type, q) + ' ' + (q.tags || []).join(' ')); return words.every((w) => t.indexOf(w) >= 0); });
+    }
+    const filtered = list;
     const total = list.length;
     list = list.slice(0, bankLimit);
 
@@ -452,12 +598,24 @@
         title = q.a; ans = '<div class="an">' + esc(q.clues[q.clues.length - 1]) + '</div>';
         if (open) more = q.clues.map((c, i) => '<div class="ln"><span>' + (i + 1) + '</span><span>' + esc(c) + '</span></div>').join('');
       }
-      if (open && q.src) more += '<div class="ln"><span>📖</span><span class="muted">' + esc(q.src) + '</span></div>';
-      return '<div class="it ' + (isAsked ? 'asked' : '') + '" data-id="' + q.id + '"><div class="top"><span class="dot ' + L.cls + '"></span><span class="q">' + qx(title) + '</span></div>' + ans +
+      if (bankSel) more = '';
+      if (open && q.src && !bankSel) more += '<div class="ln"><span>📖</span><span class="muted">' + esc(q.src) + '</span></div>';
+      const picked = bankSel && bankSel.has(q.id);
+      return '<div class="it ' + (isAsked ? 'asked' : '') + (bankSel ? ' selmode' : '') + (picked ? ' picked' : '') + '" data-id="' + q.id + '"><div class="top">' +
+        (bankSel ? '<span class="box">' + (picked ? ic('check') : '') + '</span>' : '') + '<span class="dot ' + L.cls + '"></span><span class="q">' + qx(title) + '</span></div>' + ans +
         (more ? '<div class="more">' + more + '</div>' : '') +
         '<div class="meta"><span>' + (isAsked ? '<span class="asked-tag">' + timeAgo(m[q.id]) + '</span>' : L.key + ' · ' + esc(q.cat)) + '</span>' +
-        (isAsked ? '<button class="rb" data-reset="' + q.id + '">' + ic('redo') + ' رجّعه</button>'
+        (bankSel ? '' : isAsked ? '<button class="rb" data-reset="' + q.id + '">' + ic('redo') + ' رجّعه</button>'
           : '<button class="rb mk" data-mark="' + q.id + '">' + ic('check') + ' علّم إنه اتسأل</button>') + '</div></div>';
+    };
+    const catsHere = CATS.filter((c) => bank.some((q) => (q.tags || [q.cat]).indexOf(c) >= 0));
+    const selBar = () => {
+      if (!bankSel) return '';
+      const k = bankSel.size, ids = [...bankSel], nA = ids.filter((id) => id in m).length;
+      return '<div class="selbar"><div class="row1"><b>' + k + ' مختار</b><button class="btn sm" id="selAll">اختار كل اللي ظاهر (' + total + ')</button><button class="btn sm ghost" id="selNone">فضّي</button></div>' +
+        '<div class="row2"><button class="btn pri sm" id="selMark"' + (k - nA ? '' : ' disabled') + '>' + ic('check') + ' علّمهم (' + (k - nA) + ')</button>' +
+        '<button class="btn sm" id="selReset"' + (nA ? '' : ' disabled') + '>' + ic('redo') + ' رجّعهم (' + nA + ')</button>' +
+        '<button class="btn sm ghost" id="selOff">' + ic('x') + '</button></div></div>';
     };
 
     app.innerHTML =
@@ -466,28 +624,55 @@
       '<div class="stats"><div><b>' + bank.length + '</b>الكل</div><div><b>' + (bank.length - nAsked) + '</b>فاضل</div><div><b>' + nAsked + '</b>اتسأل</div></div>' +
       '<div class="seg" id="flt">' + [['all', 'الكل']].concat(LEVELS.map((l) => [l.key, l.key])).concat([['asked', 'اتسأل']]).map(([v, t]) =>
         '<button data-v="' + v + '" class="' + (v === bankFilter ? 'on' : '') + '">' + t + '</button>').join('') + '</div>' +
-      '<div class="search">' + ic('search') + '<input id="q" placeholder="ابحث في الأسئلة..." value="' + esc(bankQuery) + '"></div>' +
+      '<div class="search">' + ic('search') + '<input id="q" placeholder="ابحث بأي كلمة من السؤال أو الإجابة..." value="' + esc(bankQuery) + '"></div>' +
+      '<div class="tabs cats" id="bcats">' + [['', 'كل التصنيفات']].concat(catsHere.map((c) => [c, c])).map(([v, t]) => '<button data-c="' + esc(v) + '" class="' + (v === bankCat ? 'on' : '') + '">' + esc(t) + '</button>').join('') + '</div>' +
+      '<div class="listhead"><span>' + (bankQuery || bankCat || bankFilter !== 'all' ? total + ' سؤال' : '') + '</span>' +
+      (bankSel ? '' : '<button class="btn sm ghost" id="selOn">' + ic('list') + ' تحديد كذا سؤال</button>') + '</div>' +
       (bankFilter === 'asked' && nAsked ? '<button class="btn sm block" id="resetAll" style="margin-bottom:10px">' + ic('redo') + ' رجّع كل الأسئلة اللي اتسألت (' + nAsked + ')</button>' : '') +
       '<div class="list">' + (list.length ? list.map(item).join('') : '<div class="empty">مفيش أسئلة هنا</div>') + '</div>' +
-      (total > bankLimit ? '<button class="btn block load-more" id="more">عرض المزيد (' + (total - bankLimit) + ')</button>' : '');
+      (total > bankLimit ? '<button class="btn block load-more" id="more">عرض المزيد (' + (total - bankLimit) + ')</button>' : '') +
+      selBar();
 
     on('back', () => go(bankFrom));
     const tabOn = app.querySelector('.tabs .on');
     if (tabOn) tabOn.scrollIntoView({ inline: 'center', block: 'nearest' });
-    app.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { bankType = b.dataset.t; bankLimit = 60; bankOpen = {}; renderBank(); }; });
+    app.querySelectorAll('.tabs:not(.cats) button').forEach((b) => { b.onclick = () => { bankType = b.dataset.t; bankLimit = 60; bankOpen = {}; bankSel = null; bankCat = ''; renderBank(); }; });
     app.querySelectorAll('#flt button').forEach((b) => { b.onclick = () => { bankFilter = b.dataset.v; bankLimit = 60; renderBank(); }; });
     const qi = document.getElementById('q');
     let tm;
     qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { bankQuery = qi.value.trim(); bankLimit = 60; renderBank(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
-    on('more', () => { bankLimit += 100; renderBank(); });
+    on('more', () => { const y = window.scrollY; bankLimit += 100; renderBank(); window.scrollTo(0, y); });
+    const keep = (fn) => () => { const y = window.scrollY; fn(); renderBank(); window.scrollTo(0, y); };
+    app.querySelectorAll('#bcats button').forEach((b) => { b.onclick = () => { bankCat = b.dataset.c; bankLimit = 60; renderBank(); }; });
+    const bc = app.querySelector('#bcats .on'); if (bc) bc.scrollIntoView({ inline: 'center', block: 'nearest' });
+    on('selOn', keep(() => { bankSel = new Set(); bankOpen = {}; }));
+    on('selOff', keep(() => { bankSel = null; }));
+    on('selNone', keep(() => { bankSel.clear(); }));
+    on('selAll', keep(() => { filtered.forEach((q) => bankSel.add(q.id)); }));
+    on('selMark', async () => {
+      const ids = [...bankSel].filter((id) => !(id in m)); if (!ids.length) return;
+      if (!(await confirmBox('تعلّم ' + ids.length + ' سؤال إنهم اتسألوا؟ مش هيطلعوا في اللعب لحد ما ترجّعهم.', 'علّمهم', 'لأ'))) return;
+      const mm = asked(type), now = Date.now(); ids.forEach((id) => { mm[id] = now; }); setAsked(type, mm);
+      const y = window.scrollY; bankSel = null; renderBank(); window.scrollTo(0, y); toast('اتعلّم ' + ids.length + ' سؤال ✅');
+    });
+    on('selReset', async () => {
+      const ids = [...bankSel].filter((id) => id in m); if (!ids.length) return;
+      if (!(await confirmBox('ترجّع ' + ids.length + ' سؤال كأنهم متسألوش؟', 'رجّعهم', 'لأ'))) return;
+      const mm = asked(type); ids.forEach((id) => { delete mm[id]; }); setAsked(type, mm);
+      const y = window.scrollY; bankSel = null; renderBank(); window.scrollTo(0, y); toast('رجعوا ' + ids.length + ' سؤال ✅');
+    });
     on('resetAll', async () => {
       if (!(await confirmBox('ترجّع كل الأسئلة اللي اتسألت في "' + TYPES[type].title + '" كأنها متسألتش؟', 'رجّعهم', 'لأ'))) return;
       setAsked(type, {}); renderBank(); toast('رجعوا كلهم ✅');
     });
     app.querySelectorAll('.it').forEach((el) => {
       el.onclick = async (e) => {
-        const r = e.target.closest('[data-reset]');
         const y = window.scrollY;
+        if (bankSel) {
+          const id = el.dataset.id; bankSel.has(id) ? bankSel.delete(id) : bankSel.add(id);
+          renderBank(); window.scrollTo(0, y); return;
+        }
+        const r = e.target.closest('[data-reset]');
         if (r) {
           if (!(await confirmBox('ترجّع السؤال ده كأنه متسألش؟ هيرجع يطلع في اللعب تاني.', 'رجّعه', 'لأ'))) return;
           const mm = asked(type); delete mm[r.dataset.reset]; setAsked(type, mm);
@@ -525,7 +710,7 @@
       '<div class="panel"><h3>' + ic('redo') + ' البداية من الأول</h3><button class="btn danger block" id="resetAll">رجّع كل الأسئلة في كل التحديات</button></div>' +
       '<p class="hint" style="text-align:center">تحديات المشكاة</p>';
     on('back', () => go('home'));
-    app.querySelectorAll('.row-link').forEach((b) => { b.onclick = () => { bankType = b.dataset.type; bankFilter = 'all'; bankQuery = ''; bankLimit = 60; bankFrom = 'settings'; go('bank'); }; });
+    app.querySelectorAll('.row-link').forEach((b) => { b.onclick = () => { bankType = b.dataset.type; bankFilter = 'all'; bankQuery = ''; bankCat = ''; bankSel = null; bankLimit = 60; bankFrom = 'settings'; go('bank'); }; });
     on('chk', () => { const b = document.getElementById('chk'); b.disabled = true; checkUpdate(true).finally(() => { if (screen === 'settings') renderSettings(); }); });
     on('resetAll', async () => {
       if (!(await confirmBox('ترجّع كل الأسئلة في كل التحديات كأنها متسألتش؟', 'أيوه', 'لأ'))) return;

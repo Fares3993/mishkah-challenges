@@ -320,3 +320,68 @@ input::placeholder { color: var(--faint); }
 @font-face { font-family: "AmiriQuran"; src: url("fonts/AmiriQuran.ttf"); font-weight: 400 700; }
 .qr { font-family: "AmiriQuran", serif; font-size: 1.12em; line-height: 2.1; font-weight: 400; }
 .it .rb.mk { background: transparent; color: var(--muted); }
+
+/* ---------- صور اللاعبين ---------- */
+.av { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
+  background: linear-gradient(160deg, #3a2f1f, #1d1710); border: 2px solid rgba(227, 183, 90, .55); color: var(--gold-2); }
+.av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.av b { font-family: var(--head); font-size: .95em; line-height: 1; }
+.av.xs { width: 24px; height: 24px; border-width: 1.5px; font-size: 12px; margin-inline-end: 6px; vertical-align: middle; }
+.av.sm { width: 46px; height: 46px; font-size: 19px; margin: 0 auto 4px; }
+.av.md { width: 58px; height: 58px; font-size: 24px; }
+.av.xl { width: 132px; height: 132px; font-size: 54px; border-width: 4px; border-color: var(--gold-2);
+  box-shadow: 0 0 0 6px rgba(227, 183, 90, .18), 0 0 50px rgba(241, 211, 138, .45); }
+.av.gray { filter: grayscale(1) brightness(.62) contrast(.95); border-color: rgba(255, 255, 255, .18); }
+.chip { display: inline-flex; align-items: center; }
+.chip small { opacity: .7; font-size: 11.5px; margin-inline-start: 5px; font-weight: 700; }
+.pics { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.pics .hint { flex-basis: 100%; margin: 0; }
+.pic { position: relative; display: grid; justify-items: center; gap: 4px; width: 72px; }
+.pic .av { width: 62px; height: 62px; font-size: 26px; }
+.pic .cam { position: absolute; top: 40px; inset-inline-start: 2px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--gold-grad); color: var(--on-gold); box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.pic .cam svg { width: 14px; height: 14px; }
+.pic small { font-size: 12.5px; font-weight: 700; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* لمعة النقطة: أخضر للزيادة وأحمر للخصم */
+.pl.fl-up { animation: flUp 1s ease-out; }
+.pl.fl-down { animation: flDown 1s ease-out; }
+@keyframes flUp { 0%, 35% { background: rgba(46, 200, 110, .30); border-color: #6EE7A8; box-shadow: 0 0 0 2px #6EE7A8 inset, 0 0 30px rgba(110, 231, 168, .55); } }
+@keyframes flDown { 0%, 35% { background: rgba(226, 87, 76, .32); border-color: #FF9A8F; box-shadow: 0 0 0 2px #FF9A8F inset, 0 0 30px rgba(255, 120, 110, .55); } }
+
+/* ---------- شاشة الفوز ---------- */
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+.poster { margin-top: 8px; padding: 22px 16px 16px; border-radius: var(--r-xl); text-align: center; position: relative; overflow: hidden;
+  background: radial-gradient(120% 70% at 50% 0%, rgba(241, 211, 138, .22), transparent 60%), linear-gradient(180deg, #1d160d, #0f0c08);
+  border: 1px solid rgba(227, 183, 90, .45); box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+.pt-title { font-family: var(--head); font-size: 26px; color: var(--gold-2); font-weight: 700; margin-bottom: 14px; }
+.stage { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.champ { display: grid; justify-items: center; gap: 6px; animation: rise .7s cubic-bezier(.2, 1.4, .4, 1); }
+.champ .crown { color: var(--gold-2); margin-bottom: -14px; z-index: 1; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .6)); animation: bob 2.2s ease-in-out infinite; }
+.champ .crown svg { width: 46px; height: 46px; fill: var(--gold); }
+.champ b { font-family: var(--head); font-size: 28px; color: var(--text); margin-top: 6px; }
+.champ .sc { font-weight: 800; font-size: 40px; color: var(--gold-2); line-height: 1; }
+.losers { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.lose { display: grid; justify-items: center; gap: 3px; color: var(--muted); }
+.lose b { font-size: 15px; font-weight: 700; }
+.lose span { font-weight: 800; font-size: 18px; }
+.pt-foot { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 20px; color: var(--muted); font-size: 13px; }
+.pt-foot img { width: 26px; height: 26px; border-radius: 50%; }
+@keyframes rise { from { opacity: 0; transform: translateY(26px) scale(.85); } }
+@keyframes bob { 50% { transform: translateY(-5px); } }
+
+/* ---------- بنك الأسئلة: التصنيفات والتحديد ---------- */
+.tabs.cats button { flex: 0 0 auto; font-size: 13px; padding: 7px 12px; }
+.listhead { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 8px; color: var(--muted); font-size: 13px; min-height: 34px; }
+.it.selmode { cursor: pointer; }
+.it .box { width: 22px; height: 22px; flex: none; border-radius: 7px; border: 2px solid var(--line); display: grid; place-items: center; margin-top: 3px; color: var(--on-gold); }
+.it .box svg { width: 15px; height: 15px; stroke-width: 3; }
+.it.picked { border-color: var(--gold); background: rgba(227, 183, 90, .09); }
+.it.picked .box { background: var(--gold-grad); border-color: transparent; }
+.selbar { position: sticky; bottom: 8px; z-index: 20; margin-top: 12px; padding: 10px; border-radius: var(--r-lg); display: grid; gap: 8px;
+  background: rgba(24, 19, 12, .97); border: 1px solid var(--gold); box-shadow: 0 10px 36px rgba(0, 0, 0, .6); }
+.selbar .row1, .selbar .row2 { display: flex; gap: 8px; align-items: center; }
+.selbar .row1 b { flex: 1; color: var(--gold-2); }
+.selbar .row2 .btn { flex: 1; }
+.selbar .row2 .btn.ghost { flex: 0 0 44px; }
+.btn:disabled { opacity: .45; }
