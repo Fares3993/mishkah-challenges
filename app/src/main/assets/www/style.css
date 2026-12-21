@@ -317,3 +317,5 @@ input::placeholder { color: var(--faint); }
 .tabs { overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs button { flex: 1 0 auto; white-space: nowrap; padding-inline: 12px; }
+@font-face { font-family: "AmiriQuran"; src: url("fonts/AmiriQuran.ttf"); font-weight: 400 700; }
+.qr { font-family: "AmiriQuran", serif; font-size: 1.12em; line-height: 2.1; font-weight: 400; }

@@ -39,7 +39,7 @@
     odd: { title: 'الصياد', icon: 'odd', desc: '٤ حاجات، اصطاد الغريب اللي ملوش مكان وسطهم', bank: () => window.BANK_ODD || [] },
     link: { title: 'كلمة السر', icon: 'link', desc: '٣ أدلة، اعرف الرابط اللي بينهم', bank: () => window.BANK_LINK || [] },
     // الخلطة مالهاش بنك لوحدها: بتسحب من بنوك التحديات التانية وبتعلّم السؤال هناك إنه اتسأل
-    mix: { title: 'لمّ المنهج', icon: 'shuffle', desc: 'سؤال من كل تحدي — بترتيب عشوائي', mix: true, bank: () => [] }
+    mix: { title: 'المراجعة النهائية', icon: 'shuffle', desc: 'سؤال من كل تحدي — بترتيب عشوائي', mix: true, bank: () => [] }
   };
   const BASE = Object.keys(TYPES).filter((k) => !TYPES[k].mix);
   const LEVELS = [
@@ -81,6 +81,11 @@
   // ---------- أدوات ----------
   const app = document.getElementById('app');
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // نص الآيات بالرسم العثماني بيتعرض بخط المصحف
+  const QRX = /[\u0670\u0671\u0656\u0657\u065E]/;
+  // التنوين المتتابع بيتكتب في المصدر بحروف الخط مش بيعرفها، فبنحوّله لحروفه القياسية
+  const QTN = { '\u0656': '\u08F2', '\u0657': '\u08F0', '\u065E': '\u08F1' };
+  const qx = (s) => QRX.test(String(s)) ? '<span class="qr">' + esc(String(s).replace(/[\u0656\u0657\u065E]/g, (c) => QTN[c])) + '</span>' : esc(s);
   const norm = (s) => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; }
@@ -357,12 +362,12 @@
           (g.revealed ? '<div class="ans"><small>الإجابة</small><b>' + esc(q.a) + '</b></div>' + src : '') + '</div>';
       } else if (qt === 'truths' || qt === 'odd') {
         body = '<div class="qc">' + head + '<div class="stmts">' + g.order.map((s, i) =>
-          '<div class="stmt ' + (g.revealed ? (s.lie ? 'lie' : 'truth') : '') + '"><span class="num">' + (i + 1) + '</span><span>' + esc(s.text) + '</span></div>').join('') + '</div>' +
-          (g.revealed ? (qt === 'odd' ? '<div class="ans"><small>الغريب</small><b>' + esc(q.odd) + '</b><p>' + esc(q.reason) + '</p></div>'
+          '<div class="stmt ' + (g.revealed ? (s.lie ? 'lie' : 'truth') : '') + '"><span class="num">' + (i + 1) + '</span><span>' + qx(s.text) + '</span></div>').join('') + '</div>' +
+          (g.revealed ? (qt === 'odd' ? '<div class="ans"><small>الغريب</small><b>' + qx(q.odd) + '</b><p>' + esc(q.reason) + '</p></div>'
             : '<div class="ans"><small>الصح</small><b>' + esc(q.fix) + '</b></div>') + src : '') + '</div>';
       } else if (qt === 'link') {
         body = '<div class="qc">' + head + '<div class="clues">' + q.clues.map((c, i) =>
-          '<div class="clue"><span class="num">' + (i + 1) + '</span><span>' + esc(c) + '</span></div>').join('') + '</div>' +
+          '<div class="clue"><span class="num">' + (i + 1) + '</span><span>' + qx(c) + '</span></div>').join('') + '</div>' +
           (g.revealed ? '<div class="ans"><small>الرابط</small><b>' + esc(q.a) + '</b><p>' + esc(q.explain) + '</p></div>' + src : '') + '</div>';
       } else {
         const shown = g.revealed ? q.clues.length : g.clues;
@@ -437,7 +442,7 @@
         title = q.lie; ans = '<div class="an bad">✗ غلط — الصح: ' + esc(q.fix) + '</div>';
         if (open) more = q.truths.map((t) => '<div class="ln"><span>✓</span><span>' + esc(t) + '</span></div>').join('');
       } else if (type === 'odd') {
-        title = q.items.concat([q.odd]).join(' · '); ans = '<div class="an bad">✗ الغريب: ' + esc(q.odd) + '</div>';
+        title = q.items.concat([q.odd]).join(' · '); ans = '<div class="an bad">✗ الغريب: ' + qx(q.odd) + '</div>';
         if (open) more = '<div class="ln"><span>💡</span><span>' + esc(q.reason) + '</span></div>';
       } else if (type === 'link') {
         title = q.clues.join(' · '); ans = '<div class="an">' + esc(q.a) + '</div>';
@@ -447,7 +452,7 @@
         if (open) more = q.clues.map((c, i) => '<div class="ln"><span>' + (i + 1) + '</span><span>' + esc(c) + '</span></div>').join('');
       }
       if (open && q.src) more += '<div class="ln"><span>📖</span><span class="muted">' + esc(q.src) + '</span></div>';
-      return '<div class="it ' + (isAsked ? 'asked' : '') + '" data-id="' + q.id + '"><div class="top"><span class="dot ' + L.cls + '"></span><span class="q">' + esc(title) + '</span></div>' + ans +
+      return '<div class="it ' + (isAsked ? 'asked' : '') + '" data-id="' + q.id + '"><div class="top"><span class="dot ' + L.cls + '"></span><span class="q">' + qx(title) + '</span></div>' + ans +
         (more ? '<div class="more">' + more + '</div>' : '') +
         '<div class="meta"><span>' + (isAsked ? '<span class="asked-tag">' + timeAgo(m[q.id]) + '</span>' : L.key + ' · ' + esc(q.cat)) + '</span>' +
         (isAsked ? '<button class="rb" data-reset="' + q.id + '">' + ic('redo') + ' رجّعه</button>' : '') + '</div></div>';
