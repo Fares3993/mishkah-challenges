@@ -485,15 +485,17 @@
       setAsked(type, {}); renderBank(); toast('رجعوا كلهم ✅');
     });
     app.querySelectorAll('.it').forEach((el) => {
-      el.onclick = (e) => {
+      el.onclick = async (e) => {
         const r = e.target.closest('[data-reset]');
         const y = window.scrollY;
         if (r) {
+          if (!(await confirmBox('ترجّع السؤال ده كأنه متسألش؟ هيرجع يطلع في اللعب تاني.', 'رجّعه', 'لأ'))) return;
           const mm = asked(type); delete mm[r.dataset.reset]; setAsked(type, mm);
           toast('السؤال رجع للأسئلة اللي متسألتش'); renderBank(); window.scrollTo(0, y); return;
         }
         const mk = e.target.closest('[data-mark]');
         if (mk) {
+          if (!(await confirmBox('تعلّم السؤال ده إنه اتسأل؟ مش هيطلع في اللعب لحد ما ترجّعه.', 'علّمه', 'لأ'))) return;
           // تعليم يدوي: السؤال ده اتسأل قبل كدا (برا التطبيق مثلًا) فمش هيطلع في اللعب
           const mm = asked(type); mm[mk.dataset.mark] = Date.now(); setAsked(type, mm);
           toast('اتعلّم إنه اتسأل ✅'); renderBank(); window.scrollTo(0, y); return;
