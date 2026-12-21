@@ -86,7 +86,16 @@
     }
     return m;
   }
-  function setAsked(type, m) { store.set('asked_' + type, m); store.set('localUpdated', Date.now()); cloudPushSoon(); }
+  function setAsked(type, m) {
+    // أي سؤال اترجّع بنسجل وقت ترجيعه، عشان المزامنة تعرف إنه اترجّع مش إنه لسه مجاش
+    const old = store.get('asked_' + type, {}), r = store.get('resets_' + type, {}), now = Date.now();
+    let rc = false;
+    Object.keys(old).forEach((id) => { if (!(id in m)) { r[id] = now; rc = true; } });
+    Object.keys(m).forEach((id) => { if (id in r) { delete r[id]; rc = true; } });
+    store.set('asked_' + type, m);
+    if (rc) store.set('resets_' + type, r);
+    cloudPushSoon();
+  }
 
   // صور اللاعبين: { الاسم: صورة صغيرة مربعة (data URL) }
   let photoCache = null;
@@ -200,40 +209,66 @@
 
   // ---------- الحساب والمزامنة ----------
   // الأسئلة اللي اتسألت بتتحفظ على الموبايل، ولو اليوزر داخل بحساب جوجل بتتحفظ كمان على حسابه
-  // (Firestore: users/{uid} = { state, updatedAt }) عشان متضيعش لو غيّر الموبايل أو مسح التطبيق.
+  // (Firestore: users/{uid} = { state, updatedAt }).
+  // الدمج سؤال بسؤال: كل سؤال ليه وقت اتسأل فيه (asked) أو وقت اترجّع فيه (resets)، والأحدث هو اللي بيكسب.
+  // كدا لو موبايلين اشتغلوا في نفس الوقت، تعديلات الاتنين بتتجمع ومحدش بيمسح التاني.
   const canSync = () => !!(Bridge && Bridge.signIn);
-  let account = null, syncState = '', pushTimer = null;
+  let account = null, syncState = '', pushTimer = null, syncing = false, syncAgain = false;
   try { account = canSync() && Bridge.user() ? JSON.parse(Bridge.user()) : null; } catch (e) { account = null; }
-  const localState = () => { const o = {}; BASE.forEach((k) => { o[k] = asked(k); }); return o; };
-  function applyState(st) { BASE.forEach((k) => { if (st && st[k]) store.set('asked_' + k, st[k]); }); }
+  const resets = (type) => store.get('resets_' + type, {});
+  const localState = () => {
+    const o = { v: 2, asked: {}, resets: {} };
+    BASE.forEach((k) => { o.asked[k] = asked(k); o.resets[k] = resets(k); });
+    return o;
+  };
+  function parseRemote(r) {
+    if (!r || !r.exists || !r.state) return { v: 2, asked: {}, resets: {} };
+    const st = JSON.parse(r.state);
+    return st.v === 2 ? st : { v: 2, asked: st, resets: {} }; // صيغة نسخة 2.0
+  }
+  function mergeStates(x, y) {
+    const out = { v: 2, asked: {}, resets: {} };
+    BASE.forEach((k) => {
+      const A1 = (x.asked || {})[k] || {}, A2 = (y.asked || {})[k] || {}, R1 = (x.resets || {})[k] || {}, R2 = (y.resets || {})[k] || {};
+      const A = {}, Rr = {}, ids = new Set([...Object.keys(A1), ...Object.keys(A2), ...Object.keys(R1), ...Object.keys(R2)]);
+      ids.forEach((id) => {
+        const inA = id in A1 || id in A2, at = Math.max(A1[id] || 0, A2[id] || 0);
+        const inR = id in R1 || id in R2, rt = Math.max(R1[id] || 0, R2[id] || 0);
+        if (inA && (!inR || at > rt)) A[id] = at; else if (inR) Rr[id] = rt;
+      });
+      out.asked[k] = A; out.resets[k] = Rr;
+    });
+    return out;
+  }
+  const sameMaps = (a, b) => { const ka = Object.keys(a || {}), kb = Object.keys(b || {}); return ka.length === kb.length && ka.every((k) => b[k] === a[k]); };
   function cloudPushSoon() {
     if (!account) return;
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(cloudPush, 1500);
-  }
-  async function cloudPush() {
-    if (!account) return;
-    try {
-      await nativeCall('cloudSave', [JSON.stringify(localState()), store.get('localUpdated', Date.now())]);
-      store.set('syncedAt', Date.now()); syncState = 'ok';
-    } catch (e) { syncState = 'err'; }
-    if (screen === 'settings') renderSettings();
+    pushTimer = setTimeout(cloudSync, 1500);
   }
   async function cloudLoad() { return JSON.parse(await nativeCall('cloudLoad', [], 20000)); }
-  // أول ما التطبيق يفتح: لو الحساب فيه تعديلات أحدث من الموبايل ناخدها، ولو العكس نرفع
-  async function cloudPull() {
+  // مزامنة: نجيب اللي على الحساب ← ندمجه مع اللي على الموبايل ← نحفظ النتيجة في المكانين
+  async function cloudSync() {
     if (!account) return;
+    if (syncing) { syncAgain = true; return; }
+    syncing = true;
     try {
-      const r = await cloudLoad();
-      const local = store.get('localUpdated', 0);
-      if (r.exists && r.updatedAt > local && r.state) {
-        applyState(JSON.parse(r.state)); store.set('localUpdated', r.updatedAt); store.set('syncedAt', Date.now()); syncState = 'ok';
-        if (screen === 'home' || screen === 'settings' || screen === 'bank') render();
-      } else if (!r.exists || local > r.updatedAt) await cloudPush();
-      else { syncState = 'ok'; store.set('syncedAt', Date.now()); }
+      const remote = parseRemote(await cloudLoad());
+      const local = localState(), merged = mergeStates(local, remote);
+      let changedHere = false;
+      BASE.forEach((k) => {
+        if (!sameMaps(merged.asked[k], local.asked[k])) { store.set('asked_' + k, merged.asked[k]); changedHere = true; }
+        if (!sameMaps(merged.resets[k], local.resets[k])) store.set('resets_' + k, merged.resets[k]);
+      });
+      const remoteDiffers = BASE.some((k) => !sameMaps(merged.asked[k], (remote.asked || {})[k]) || !sameMaps(merged.resets[k], (remote.resets || {})[k]));
+      if (remoteDiffers) await nativeCall('cloudSave', [JSON.stringify(merged), Date.now()]);
+      store.set('syncedAt', Date.now()); syncState = 'ok';
+      if (changedHere && (screen === 'home' || screen === 'bank')) render();
     } catch (e) { syncState = 'err'; }
+    syncing = false;
+    if (screen === 'settings') renderSettings();
+    if (syncAgain) { syncAgain = false; cloudSync(); }
   }
-  // بعد تسجيل الدخول: بندمج اللي على الموبايل مع اللي على الحساب (السؤال اللي اتسأل في أي مكان يفضل متعلّم)
   async function signIn() {
     try {
       account = JSON.parse(await nativeCall('signIn', [], 120000));
@@ -241,18 +276,8 @@
       if (e.message !== 'cancelled') toast('مقدرتش أسجل الدخول — اتأكد من النت وجرب تاني', 3500);
       return;
     }
-    try {
-      const r = await cloudLoad();
-      const remote = r.exists && r.state ? JSON.parse(r.state) : {};
-      BASE.forEach((k) => {
-        const m = Object.assign({}, remote[k] || {}), mine = asked(k);
-        Object.keys(mine).forEach((id) => { m[id] = Math.max(m[id] || 0, mine[id] || 0); });
-        store.set('asked_' + k, m);
-      });
-      store.set('localUpdated', Date.now());
-      await cloudPush();
-      toast('أهلًا ' + (account.name || '') + ' — أسئلتك بقت محفوظة على حسابك ✅', 3500);
-    } catch (e) { syncState = 'err'; toast('دخلت، بس مقدرتش أوصل لبياناتك دلوقتي — هنحاول تاني', 3500); }
+    await cloudSync();
+    toast(syncState === 'ok' ? 'أهلًا ' + (account.name || '') + ' — أسئلتك بقت محفوظة على حسابك ✅' : 'دخلت، بس مقدرتش أوصل لبياناتك دلوقتي — هنحاول تاني', 3500);
     render();
   }
   async function signOut() {
@@ -801,7 +826,7 @@
     on('back', () => go('home'));
     on('gIn', signIn);
     on('gOut', signOut);
-    on('gSync', () => { const b = document.getElementById('gSync'); b.disabled = true; cloudPull().finally(() => { if (screen === 'settings') renderSettings(); }); });
+    on('gSync', () => { const b = document.getElementById('gSync'); b.disabled = true; cloudSync().finally(() => { if (screen === 'settings') renderSettings(); }); });
     app.querySelectorAll('.row-link').forEach((b) => { b.onclick = () => { bankType = b.dataset.type; bankFilter = 'all'; bankQuery = ''; bankCat = ''; bankSel = null; bankLimit = 60; bankFrom = 'settings'; go('bank'); }; });
     on('chk', () => { const b = document.getElementById('chk'); b.disabled = true; checkUpdate(true).finally(() => { if (screen === 'settings') renderSettings(); }); });
     on('resetAll', async () => {
@@ -813,5 +838,7 @@
 
   render();
   setTimeout(() => checkUpdate(false), 800);
-  setTimeout(cloudPull, 400);
+  setTimeout(cloudSync, 400);
+  // لما ترجع للتطبيق من برا نزامن، عشان لو موبايل تاني غيّر حاجة
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); });
 })();
