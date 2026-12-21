@@ -397,3 +397,14 @@ input::placeholder { color: var(--faint); }
 .gbtn .g { font: 900 20px/1 Arial, sans-serif; background: conic-gradient(from -45deg, #ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .goal { display: flex; align-items: center; justify-content: center; gap: 6px; margin: -6px 0 10px; font-size: 13.5px; font-weight: 700; color: var(--gold-2); opacity: .85; }
 .goal svg { width: 15px; height: 15px; }
+
+/* علامة الحساب فوق على الشمال في كل الصفحات */
+.acct-badge { position: absolute; top: 18px; left: 18px; z-index: 30; width: 38px; height: 38px; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; background: var(--card); border: 1.5px solid var(--line); color: var(--muted); }
+.acct-badge svg { width: 20px; height: 20px; }
+.acct-badge img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.acct-badge b { color: var(--gold-2); font-family: var(--head); font-size: 17px; }
+.acct-badge.on { border-color: #6EE7A8; box-shadow: 0 0 0 3px rgba(110, 231, 168, .18); }
+.acct-badge i { position: absolute; bottom: -1px; right: -1px; width: 12px; height: 12px; border-radius: 50%; background: #34C77B; border: 2px solid var(--bg); }
+.topbar { padding-inline-end: 48px; }
+.poster { margin-top: 56px; }

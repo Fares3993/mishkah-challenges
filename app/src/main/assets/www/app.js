@@ -851,6 +851,31 @@
     bindUpdate();
   }
 
+  // علامة الحساب في كل الصفحات: صورتك ونقطة خضرا لو داخل بجوجل، وأيقونة رمادي لو مش داخل
+  function acctBadge() {
+    if (!canSync()) return null;
+    const el = document.createElement('button');
+    el.id = 'acctBadge'; el.className = 'acct-badge' + (account ? ' on' : '');
+    el.setAttribute('aria-label', account ? 'داخل بحساب جوجل' : 'مش داخل بحساب');
+    el.innerHTML = account
+      ? (account.photo ? '<img src="' + esc(account.photo) + '" alt="">' : '<b>' + esc((account.name || account.email || '?').charAt(0)) + '</b>') + '<i></i>'
+      : ic('user');
+    el.onclick = () => {
+      if (screen === 'game') { toast(account ? 'داخل بحساب ' + (account.email || account.name) + ' ✅' : 'مش داخل بحساب جوجل — تقدر تدخل من الإعدادات'); return; }
+      if (screen !== 'settings') go('settings');
+      else toast(account ? 'داخل بحساب ' + (account.email || account.name) : 'مش داخل بحساب جوجل');
+    };
+    return el;
+  }
+  let badgeKey = '';
+  new MutationObserver(() => {
+    const cur = document.getElementById('acctBadge'), key = account ? account.uid + (account.photo || '') : '';
+    if (cur && cur.parentNode === app && badgeKey === key) return;
+    if (cur) cur.remove();
+    const b = acctBadge(); badgeKey = key;
+    if (b) app.insertBefore(b, app.firstChild);
+  }).observe(app, { childList: true });
+
   render();
   setTimeout(() => checkUpdate(false), 800);
   setTimeout(cloudSync, 400);
