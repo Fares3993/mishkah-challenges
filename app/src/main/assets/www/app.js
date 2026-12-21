@@ -219,6 +219,7 @@
   const localState = () => {
     const o = { v: 2, asked: {}, resets: {} };
     BASE.forEach((k) => { o.asked[k] = asked(k); o.resets[k] = resets(k); });
+    o.hist = hist(); o.hdel = store.get('hdel', {});
     return o;
   };
   function parseRemote(r) {
@@ -238,8 +239,20 @@
       });
       out.asked[k] = A; out.resets[k] = Rr;
     });
+    // سجل التحديات: كل تحدي بالـ id بتاعه والأحدث تعديلًا بيكسب، واللي اتمسح بيفضل ممسوح
+    const D = Object.assign({}, x.hdel || {});
+    Object.keys(y.hdel || {}).forEach((id) => { D[id] = Math.max(D[id] || 0, y.hdel[id]); });
+    const H = {};
+    (x.hist || []).concat(y.hist || []).forEach((e) => {
+      if (!e || !e.id) return;
+      const cur = H[e.id];
+      if (!cur || (e.upd || e.at || 0) > (cur.upd || cur.at || 0)) H[e.id] = e;
+    });
+    out.hist = Object.values(H).filter((e) => !(D[e.id] >= (e.upd || e.at || 0))).sort((a, b) => b.at - a.at).slice(0, HMAX);
+    out.hdel = D;
     return out;
   }
+  const histSig = (h) => (h || []).map((e) => e.id + ':' + (e.upd || e.at || 0)).join(',');
   const sameMaps = (a, b) => { const ka = Object.keys(a || {}), kb = Object.keys(b || {}); return ka.length === kb.length && ka.every((k) => b[k] === a[k]); };
   function cloudPushSoon() {
     if (!account) return;
@@ -260,10 +273,14 @@
         if (!sameMaps(merged.asked[k], local.asked[k])) { store.set('asked_' + k, merged.asked[k]); changedHere = true; }
         if (!sameMaps(merged.resets[k], local.resets[k])) store.set('resets_' + k, merged.resets[k]);
       });
-      const remoteDiffers = BASE.some((k) => !sameMaps(merged.asked[k], (remote.asked || {})[k]) || !sameMaps(merged.resets[k], (remote.resets || {})[k]));
+      let histHere = false;
+      if (histSig(merged.hist) !== histSig(local.hist)) { store.set('history', merged.hist); histHere = true; }
+      if (!sameMaps(merged.hdel, local.hdel)) store.set('hdel', merged.hdel);
+      const remoteDiffers = BASE.some((k) => !sameMaps(merged.asked[k], (remote.asked || {})[k]) || !sameMaps(merged.resets[k], (remote.resets || {})[k])) ||
+        histSig(merged.hist) !== histSig(remote.hist) || !sameMaps(merged.hdel, remote.hdel);
       if (remoteDiffers) await nativeCall('cloudSave', [JSON.stringify(merged), Date.now()]);
       store.set('syncedAt', Date.now()); syncState = 'ok';
-      if (changedHere && (screen === 'home' || screen === 'bank')) render();
+      if ((changedHere && (screen === 'home' || screen === 'bank')) || (histHere && (screen === 'history' || screen === 'hist'))) render();
     } catch (e) { syncState = 'err'; }
     syncing = false;
     if (screen === 'settings') renderSettings();
@@ -277,7 +294,7 @@
       return;
     }
     await cloudSync();
-    toast(syncState === 'ok' ? 'أهلًا ' + (account.name || '') + ' — أسئلتك بقت محفوظة على حسابك ✅' : 'دخلت، بس مقدرتش أوصل لبياناتك دلوقتي — هنحاول تاني', 3500);
+    toast(syncState === 'ok' ? 'أهلًا ' + (account.name || '') + ' — أسئلتك وسجل تحدياتك بقوا محفوظين على حسابك ✅' : 'دخلت، بس مقدرتش أوصل لبياناتك دلوقتي — هنحاول تاني', 3500);
     render();
   }
   async function signOut() {
@@ -912,9 +929,11 @@
   const HMAX = 300;
   const hist = () => store.get('history', []);
   function histPut(e) {
+    e.upd = Date.now();
     const h = hist(), i = h.findIndex((x) => x.id === e.id);
     if (i >= 0) h[i] = e; else h.unshift(e);
     store.set('history', h.slice(0, HMAX));
+    cloudPushSoon();
   }
   const qIndex = {};
   function findQ(t, id) {
@@ -994,7 +1013,9 @@
     on('hCopy', () => copyText(histText(e, withAns)));
     on('hDel', async () => {
       if (!(await confirmBox('تمسح التحدي ده من السجل؟ الأسئلة هتفضل متعلّمة إنها اتسألت.', 'امسحه', 'لأ'))) return;
-      store.set('history', hist().filter((x) => x.id !== e.id)); go('history');
+      store.set('history', hist().filter((x) => x.id !== e.id));
+      const d = store.get('hdel', {}); d[e.id] = Date.now(); store.set('hdel', d); cloudPushSoon();
+      go('history');
     });
   }
   function copyText(txt) {
@@ -1017,7 +1038,7 @@
     if (!canSync()) return '';
     if (!account) {
       return '<div class="panel acct"><h3>' + ic('user') + ' حسابك</h3>' +
-        '<p class="hint" style="margin-top:0">سجّل الدخول بجوجل عشان الأسئلة اللي اتسألت تتحفظ على حسابك، ومتضيعش لو غيرت الموبايل أو مسحت التطبيق.</p>' +
+        '<p class="hint" style="margin-top:0">سجّل الدخول بجوجل عشان الأسئلة اللي اتسألت وسجل التحديات يتحفظوا على حسابك، ومايضيعوش لو غيرت الموبايل أو مسحت التطبيق.</p>' +
         '<button class="btn block gbtn" id="gIn"><span class="g">G</span> سجّل الدخول بجوجل</button></div>';
     }
     const at = store.get('syncedAt', 0);
