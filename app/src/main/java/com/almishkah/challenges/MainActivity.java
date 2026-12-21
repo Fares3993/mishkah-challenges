@@ -284,6 +284,28 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void share(final String text) {
+            main.post(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_TEXT, text);
+                    startActivity(Intent.createChooser(i, "شير الأسئلة"));
+                } catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface
+        public void copy(final String text) {
+            main.post(() -> {
+                try {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("أسئلة التحدي", text));
+                } catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface
         public void openUrl(final String url) {
             if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return;
             main.post(() -> {

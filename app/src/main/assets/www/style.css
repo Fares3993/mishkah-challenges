@@ -498,3 +498,29 @@ input::placeholder { color: var(--faint); }
 .fchips span { font-size: 13px; font-weight: 700; color: var(--gold-2); background: rgba(227, 183, 90, .10); border: 1px solid var(--line-hi); padding: 3px 10px; border-radius: 999px; }
 .fchips button { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--muted); padding: 3px 6px; }
 .fchips button svg { width: 14px; height: 14px; }
+
+/* سجل التحديات (2.5) */
+.home-nav .btn { padding-inline: 8px; font-size: 14px; gap: 6px; }
+.home-nav .btn svg { width: 18px; height: 18px; }
+.hrow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; padding: 12px 14px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); }
+.hrow .ico { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: rgba(227, 183, 90, .12); color: var(--gold-2); flex: none; }
+.hrow .tx { flex: 1; min-width: 0; }
+.hrow b { display: block; font-family: var(--head); font-size: 17px; color: var(--gold-2); }
+.hrow small { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.hrow small.pls { color: var(--text); font-weight: 700; }
+.hrow .cnt { text-align: center; font-size: 11.5px; color: var(--muted); flex: none; min-width: 44px; }
+.hrow .cnt strong { display: block; font-size: 19px; color: var(--gold); font-weight: 800; }
+.hsum .hpl { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; font-weight: 700; }
+.hsum .hpl b { color: var(--gold-2); margin-inline-start: 4px; }
+.toggle { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; margin: 0 0 10px; padding: 4px 2px; }
+.toggle .sw { position: relative; width: 42px; height: 24px; border-radius: 12px; background: var(--line-hi); transition: .2s; }
+.toggle .sw::after { content: ""; position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: .2s; }
+.toggle.on .sw { background: var(--gold); }
+.toggle.on .sw::after { right: 21px; }
+.hq .it .num { flex: none; min-width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: rgba(227, 183, 90, .14); color: var(--gold-2); font-weight: 800; font-size: 13px; }
+.hq .it .top { align-items: flex-start; }
+.hq .it .an { margin-top: 6px; }
+.home-nav .btn { white-space: nowrap; font-size: 15px; }
+.home-nav .btn.icon { flex: 0 0 54px; padding: 0; }
+.home-nav .btn.icon svg { width: 22px; height: 22px; }
+.home-nav .btn { background: #1A150E; }

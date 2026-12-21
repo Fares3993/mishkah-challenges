@@ -323,27 +323,34 @@
 
   // ---------- اختيار السؤال (مخلوط بين الدرجات) ----------
   // الخلطة: بتختار تحدي عشوائي (غير اللي قبله لو ينفع) وبتسحب منه سؤال عادي
-  function nextMixQuestion(levelMode, lastLevel, lastType) {
+  const seenKey = (t, id) => t + ':' + id;
+  function nextMixQuestion(levelMode, lastLevel, lastType, seen) {
     const inMode = (q) => (levelMode === 'mix' || q.level === levelMode) && catOk(q);
     const has = BASE.filter((k) => TYPES[k].bank().some(inMode));
     if (!has.length) throw new Error('مفيش أسئلة');
-    const fresh = has.filter((k) => { const m = asked(k); return TYPES[k].bank().some((q) => inMode(q) && !(q.id in m)); });
+    const fresh = has.filter((k) => { const m = asked(k); return TYPES[k].bank().some((q) => inMode(q) && !(q.id in m) && !seen.has(seenKey(k, q.id))); });
     let pool = fresh.length ? fresh : has;
     if (pool.length > 1) pool = pool.filter((k) => k !== lastType);
     const t = pick(pool);
-    return Object.assign(nextQuestion(t, levelMode, lastLevel), { type: t });
+    return Object.assign(nextQuestion(t, levelMode, lastLevel, seen), { type: t });
   }
-  function nextQuestion(type, levelMode, lastLevel) {
+  // السؤال بيتعلّم إنه اتسأل بس لما يتكشف أو حد ياخد عليه نقطة — التخطي مش بيعلّمه
+  // seen: الأسئلة اللي ظهرت في التحدي ده (حتى اللي اتخطت) عشان متتكررش فيه
+  function nextQuestion(type, levelMode, lastLevel, seen) {
+    seen = seen || new Set();
     const bank = TYPES[type].bank();
     if (!bank.length) throw new Error('مفيش أسئلة');
     let m = asked(type);
     const inMode = (q) => (levelMode === 'mix' || q.level === levelMode) && catOk(q);
-    let pool = bank.filter((q) => inMode(q) && !(q.id in m));
+    const fresh = (q) => !seen.has(seenKey(type, q.id));
+    let pool = bank.filter((q) => inMode(q) && !(q.id in m) && fresh(q));
     let cycleReset = false;
     if (!pool.length) {
       // خلصت — نرجّع الأسئلة (اللي في نفس الدرجة بس لو مختار درجة)
       bank.forEach((q) => { if (inMode(q)) delete m[q.id]; });
-      pool = bank.filter(inMode);
+      setAsked(type, m);
+      pool = bank.filter((q) => inMode(q) && fresh(q));
+      if (!pool.length) pool = bank.filter(inMode);
       cycleReset = true;
     }
     if (levelMode === 'mix') {
@@ -353,23 +360,23 @@
       pool = pool.filter((q) => q.level === L);
     }
     const q = pick(pool);
-    m[q.id] = Date.now();
-    setAsked(type, m);
     return { q, cycleReset };
   }
 
   // ---------- التنقل ----------
+  let histId = null, histFrom = 'history';
   let screen = 'home', setupType = null, game = null, bankType = 'whowins', bankFrom = 'home';
   window.handleBack = function () {
     if (modalClose) { modalClose(); return true; }
     if (screen === 'home') return false;
     if (screen === 'game') { gameMenu(); return true; }
+    if (screen === 'hist') { go(histFrom); return true; }
     if (screen === 'bank') { if (bankSel) { bankSel = null; renderBank(); return true; } go(bankFrom); return true; }
     go('home'); return true;
   };
   function go(s) { screen = s; render(); window.scrollTo(0, 0); }
   function render() {
-    ({ home: renderHome, setup: renderSetup, game: renderGame, results: renderResults, settings: renderSettings, bank: renderBank })[screen]();
+    ({ home: renderHome, setup: renderSetup, game: renderGame, results: renderResults, settings: renderSettings, bank: renderBank, history: renderHistory, hist: renderHist })[screen]();
   }
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
 
@@ -383,10 +390,11 @@
         '<span class="tx"><b>' + TYPES[k].title + '</b><small>' + TYPES[k].desc + '</small></span>' +
         '<span class="cnt"><strong>' + remaining(k) + '</strong>فاضل</span></button>').join('') + '</div>' +
       '<div class="spacer"></div>' +
-      '<div class="home-nav"><button class="btn" id="bankBtn">' + ic('book') + ' بنك الأسئلة</button><button class="btn" id="setBtn">' + ic('gear') + ' الإعدادات</button></div>';
+      '<div class="home-nav"><button class="btn" id="bankBtn">' + ic('book') + ' بنك الأسئلة</button><button class="btn" id="histBtn">' + ic('list') + ' سجل التحديات</button><button class="btn icon" id="setBtn" aria-label="الإعدادات">' + ic('gear') + '</button></div>';
     app.querySelectorAll('.ch').forEach((b) => { b.onclick = () => { setupType = b.dataset.type; go('setup'); }; });
     on('bankBtn', () => { bankFrom = 'home'; go('bank'); });
     on('setBtn', () => go('settings'));
+    on('histBtn', () => go('history'));
     bindUpdate();
   }
 
@@ -540,26 +548,41 @@
   // ---------- اللعب ----------
   function startGame(type, names, limit, levelMode, cats) {
     catSel = cats || [];
-    game = { type, qt: type, players: names.map((n) => ({ name: n, score: 0 })), history: [], limit, levelMode, cats: catSel, asked: 0, q: null, revealed: false, clues: 1, order: null, lastLevel: null, cheered: false };
+    game = { type, qt: type, players: names.map((n) => ({ name: n, score: 0 })), history: [], limit, levelMode, cats: catSel, asked: 0, done: 0, seen: new Set(), hist: { id: 'h' + Date.now(), type, at: Date.now(), players: [], qs: [] }, q: null, revealed: false, clues: 1, order: null, lastLevel: null, cheered: false };
     go('game'); loadNext();
   }
   function loadNext() {
-    if (game.limit && game.asked >= game.limit) return go('results');
+    if (game.limit && game.done >= game.limit) return go('results');
     try {
-      const r = TYPES[game.type].mix ? nextMixQuestion(game.levelMode, game.lastLevel, game.qt) : nextQuestion(game.type, game.levelMode, game.lastLevel);
+      const r = TYPES[game.type].mix ? nextMixQuestion(game.levelMode, game.lastLevel, game.qt, game.seen) : nextQuestion(game.type, game.levelMode, game.lastLevel, game.seen);
       const qt = r.type || game.type;
-      game.q = r.q; game.qt = qt; game.asked++; game.revealed = false; game.clues = 1; game.lastLevel = r.q.level;
+      game.seen.add(seenKey(qt, r.q.id));
+      game.q = r.q; game.qt = qt; game.asked++; game.marked = false; game.revealed = false; game.clues = 1; game.lastLevel = r.q.level;
       game.order = qt === 'truths' ? shuffle(r.q.truths.map((t) => ({ text: t, lie: false })).concat([{ text: r.q.lie, lie: true }]))
         : qt === 'odd' ? shuffle(r.q.items.map((t) => ({ text: t, lie: false })).concat([{ text: r.q.odd, lie: true }])) : null;
       if (r.cycleReset) toast('خلصت كل الأسئلة — رجعنا من الأول 🔄', 3500);
     } catch (e) { toast('حصلت مشكلة: ' + e.message, 4000); }
     renderGame(); window.scrollTo(0, 0);
   }
+  // تعليم السؤال الحالي إنه اتسأل + تسجيله في سجل التحدي
+  function markAsked() {
+    const g = game; if (!g || !g.q || g.marked) return;
+    g.marked = true; g.done++;
+    const m = asked(g.qt); m[g.q.id] = Date.now(); setAsked(g.qt, m);
+    g.hist.qs.push([g.qt, g.q.id]);
+    histSync();
+  }
+  function histSync() {
+    const g = game; if (!g || !g.hist.qs.length) return;
+    g.hist.players = g.players.map((p) => ({ name: p.name, score: p.score }));
+    histPut(g.hist);
+  }
+
   // أول واحد يوصل 10 نقط يكسب التحدي على طول
   const WIN_SCORE = 10;
   function score(i, d) {
     if (game.ending) return;
-    game.players[i].score += d; game.history.push({ i, d }); renderGame({ i, d });
+    game.players[i].score += d; game.history.push({ i, d }); markAsked(); renderGame({ i, d });
     if (d > 0 && game.players[i].score >= WIN_SCORE) {
       game.ending = true; game.reached = i;
       setTimeout(() => { game.ending = false; if (screen === 'game') go('results'); }, 900);
@@ -568,7 +591,7 @@
   function undo() {
     const h = game.history.pop();
     if (!h) return toast('مفيش نقط ترجعها');
-    game.players[h.i].score -= h.d; renderGame();
+    game.players[h.i].score -= h.d; histSync(); renderGame();
     toast('اتلغت آخر نقطة (' + game.players[h.i].name + ')');
   }
   async function quitGame() { if (await confirmBox('تنهي التحدي وتشوف النتيجة؟', 'أيوه، النتيجة', 'كمّل')) go('results'); }
@@ -620,15 +643,16 @@
       else ctrl = '<button class="btn pri" id="reveal">' + ic('eye') + (qt === 'truths' ? ' اكشف الغلط' : qt === 'odd' ? ' اكشف الغريب' : ' اكشف الإجابة') + '</button><button class="btn ghost" id="next">تخطّي</button>';
     }
 
-    const prog = g.limit ? '<span class="pill ltr">' + g.asked + ' / ' + g.limit + '</span>' : '<span class="pill">سؤال ' + g.asked + '</span>';
+    const num = Math.max(1, g.done + (g.marked ? 0 : 1));
+    const prog = g.limit ? '<span class="pill ltr">' + Math.min(num, g.limit) + ' / ' + g.limit + '</span>' : '<span class="pill">سؤال ' + num + '</span>';
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="quit">' + ic('x') + '</button><h2>' + T.title + '</h2>' + prog + '</div>' +
-      (g.limit ? '<div class="bar"><i style="width:' + Math.round(100 * g.asked / g.limit) + '%"></i></div>' : '') +
+      (g.limit ? '<div class="bar"><i style="width:' + Math.round(100 * g.done / g.limit) + '%"></i></div>' : '') +
       board + '<div class="qwrap">' + body + '</div>' +
       '<div class="ctrl dock">' + ctrl + '</div>';
 
     app.querySelectorAll('.ps .ab button').forEach((b) => { b.onclick = () => score(+b.dataset.i, +b.dataset.d); });
-    on('reveal', () => { g.revealed = true; renderGame(); });
+    on('reveal', () => { g.revealed = true; markAsked(); renderGame(); });
     on('clue', () => { g.clues++; renderGame(); });
     on('next', loadNext);
     on('quit', gameMenu);
@@ -671,15 +695,17 @@
       stage +
       (losers.length ? '<div class="losers">' + losers.map((p) =>
         '<div class="lose">' + avatar(p.name, 'md gray') + '<b>' + esc(p.name) + '</b><span class="ltr">' + pts(p.score) + '</span></div>').join('') + '</div>' : '') +
-      '<div class="pt-foot"><img src="logo.jpg" alt=""><span>' + esc(TYPES[game.type].title) + ' · ' + game.asked + ' سؤال</span></div>' +
+      '<div class="pt-foot"><img src="logo.jpg" alt=""><span>' + esc(TYPES[game.type].title) + ' · ' + game.done + ' سؤال</span></div>' +
       '</div>' +
       '<div class="spacer"></div>' +
       '<div class="ctrl"><button class="btn pri" id="again">' + ic('redo') + ' نلعب تاني</button><button class="btn" id="home">الرئيسية</button></div>' +
+      (game.hist.qs.length ? '<button class="btn block" id="hqs" style="margin-top:8px">' + ic('list') + ' أسئلة التحدي ده (' + game.hist.qs.length + ') — شيرها</button>' : '') +
       (game.reached != null ? '<button class="btn ghost block" id="oops" style="margin-top:8px">' + ic('undo') + ' النقطة الأخيرة كانت غلط؟ رجّعها وكمّل</button>' : '');
     on('again', () => startGame(game.type, game.players.map((p) => p.name), game.limit, game.levelMode, game.cats));
     on('home', () => go('home'));
+    on('hqs', () => { histId = game.hist.id; histFrom = 'results'; go('hist'); });
     on('oops', () => {
-      const h = game.history.pop(); if (h) game.players[h.i].score -= h.d;
+      const h = game.history.pop(); if (h) game.players[h.i].score -= h.d; histSync();
       game.reached = null; game.cheered = false; go('game');
     });
     if (!game.cheered) { game.cheered = true; if (!allTie) { cheer(); confetti(); } }
@@ -880,6 +906,111 @@
       paint();
     });
   }
+
+  // ---------- سجل التحديات ----------
+  // كل تحدي بيتسجل فيه الأسئلة اللي اتسألت بالترتيب (اللي اتكشفت أو اتاخد عليها نقطة)
+  const HMAX = 300;
+  const hist = () => store.get('history', []);
+  function histPut(e) {
+    const h = hist(), i = h.findIndex((x) => x.id === e.id);
+    if (i >= 0) h[i] = e; else h.unshift(e);
+    store.set('history', h.slice(0, HMAX));
+  }
+  const qIndex = {};
+  function findQ(t, id) {
+    if (!TYPES[t]) return null;
+    if (!qIndex[t]) { qIndex[t] = {}; TYPES[t].bank().forEach((q) => { qIndex[t][q.id] = q; }); }
+    return qIndex[t][id] || null;
+  }
+  const fmtDate = (t) => { const d = new Date(t); return d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); };
+  // ترتيب ثابت للجمل (عشان الغلطة/الغريب ميبقاش دايمًا في الآخر)
+  function mixIn(list, extra, id) {
+    let h = 0; String(id).split('').forEach((c) => { h = (h * 31 + c.charCodeAt(0)) % 997; });
+    const r = list.slice(); r.splice(h % (list.length + 1), 0, extra); return r;
+  }
+  function qShare(t, q, n, withAns, showType) {
+    const pre = n + ') ' + (showType ? '[' + TYPES[t].title + '] ' : '');
+    let body, ans;
+    if (t === 'whowins') { body = q.q; ans = q.a; }
+    else if (t === 'truths') { body = 'طلّع الجملة الغلط:\n' + mixIn(q.truths, q.lie, q.id).map((x) => '   • ' + x).join('\n'); ans = 'الغلط: ' + q.lie + '\n   الصح: ' + q.fix; }
+    else if (t === 'odd') { body = 'مين الغريب؟ ' + mixIn(q.items, q.odd, q.id).join(' · '); ans = 'الغريب: ' + q.odd + (q.reason ? ' — ' + q.reason : ''); }
+    else if (t === 'link') { body = 'إيه الرابط؟ ' + q.clues.join(' · '); ans = q.a + (q.explain ? ' — ' + q.explain : ''); }
+    else { body = 'مين أنا؟\n' + q.clues.map((c, i) => '   ' + (i + 1) + '. ' + c).join('\n'); ans = q.a; }
+    return pre + body + (withAns ? '\n   ✅ ' + ans : '');
+  }
+  function histText(e, withAns) {
+    const T = TYPES[e.type] || { title: '' };
+    const qs = e.qs.map(([t, id]) => [t, findQ(t, id)]).filter((x) => x[1]);
+    const showType = qs.some((x) => x[0] !== qs[0][0]);
+    return '🏆 تحديات المشكاة — ' + (e.title || T.title) + '\n' + fmtDate(e.at) +
+      (e.players && e.players.length ? '\n' + e.players.slice().sort((a, b) => b.score - a.score).map((p) => p.name + ' ' + p.score).join(' · ') : '') +
+      '\n' + qs.length + ' سؤال\n\n' +
+      qs.map(([t, q], i) => qShare(t, q, i + 1, withAns, showType)).join('\n\n');
+  }
+  function renderHistory() {
+    const h = hist();
+    app.innerHTML =
+      '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>سجل التحديات</h2></div>' +
+      (h.length ? '<p class="sub">كل تحدي بتلعبه بيتسجل هنا بالأسئلة اللي اتسألت فيه — دوس عليه عشان تشيره.</p>' +
+        '<div class="list">' + h.map((e) => {
+          const T = TYPES[e.type] || { title: '', icon: 'list' };
+          const pl = (e.players || []).slice().sort((a, b) => b.score - a.score);
+          return '<button class="hrow" data-h="' + esc(e.id) + '"><span class="ico">' + ic(T.icon) + '</span><span class="tx"><b>' + esc(e.title || T.title) + '</b>' +
+            '<small>' + fmtDate(e.at) + '</small>' +
+            (pl.length ? '<small class="pls">' + pl.map((p) => esc(p.name) + ' <span class="ltr">' + p.score + '</span>').join(' · ') + '</small>' : '') + '</span>' +
+            '<span class="cnt"><strong>' + e.qs.length + '</strong>سؤال</span></button>';
+        }).join('') + '</div>'
+        : '<div class="empty">لسه مفيش تحديات متسجلة — أول ما تلعب تحدي هيظهر هنا.</div>');
+    on('back', () => go('home'));
+    app.querySelectorAll('.hrow').forEach((b) => { b.onclick = () => { histId = b.dataset.h; histFrom = 'history'; go('hist'); }; });
+  }
+  function renderHist() {
+    const e = hist().find((x) => x.id === histId);
+    if (!e) return go('history');
+    const T = TYPES[e.type] || { title: '' };
+    const withAns = store.get('shareAns', true);
+    const qs = e.qs.map(([t, id]) => [t, findQ(t, id)]).filter((x) => x[1]);
+    const showType = qs.some((x) => x[0] !== qs[0][0]);
+    const pl = (e.players || []).slice().sort((a, b) => b.score - a.score);
+    app.innerHTML =
+      '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>' + esc(e.title || T.title) + '</h2></div>' +
+      '<div class="panel hsum"><div class="muted">' + fmtDate(e.at) + ' · ' + qs.length + ' سؤال</div>' +
+      (pl.length ? '<div class="hpl">' + pl.map((p) => '<span>' + avatar(p.name, 'xs') + esc(p.name) + ' <b class="ltr">' + p.score + '</b></span>').join('') + '</div>' : '') + '</div>' +
+      '<button class="toggle' + (withAns ? ' on' : '') + '" id="ansT"><span class="sw"></span>مع الإجابات</button>' +
+      '<div class="list hq">' + qs.map(([t, q], i) => '<div class="it"><div class="top"><span class="num">' + (i + 1) + '</span><span class="q">' +
+        esc(qShare(t, q, '', false, showType).replace(/^\) /, '')).replace(/\n/g, '<br>') + '</span></div>' +
+        (withAns ? '<div class="an">' + esc(qShare(t, q, '', true, false).split('\n   ✅ ').pop()).replace(/\n/g, '<br>') + '</div>' : '') + '</div>').join('') + '</div>' +
+      '<button class="btn ghost block" id="hDel" style="margin-top:12px;color:var(--bad)">' + ic('x') + ' امسحه من السجل</button>' +
+      '<div class="spacer"></div>' +
+      '<div class="dock ctrl"><button class="btn pri" id="hShare">' + ic('next') + ' شير</button><button class="btn" id="hCopy">' + ic('list') + ' انسخ</button></div>';
+    on('back', () => go(histFrom));
+    on('ansT', () => { const y = window.scrollY; store.set('shareAns', !withAns); renderHist(); window.scrollTo(0, y); });
+    on('hShare', () => {
+      const txt = histText(e, withAns);
+      if (Bridge && Bridge.share) Bridge.share(txt);
+      else if (navigator.share) navigator.share({ text: txt }).catch(() => {});
+      else copyText(txt);
+    });
+    on('hCopy', () => copyText(histText(e, withAns)));
+    on('hDel', async () => {
+      if (!(await confirmBox('تمسح التحدي ده من السجل؟ الأسئلة هتفضل متعلّمة إنها اتسألت.', 'امسحه', 'لأ'))) return;
+      store.set('history', hist().filter((x) => x.id !== e.id)); go('history');
+    });
+  }
+  function copyText(txt) {
+    if (Bridge && Bridge.copy) { Bridge.copy(txt); toast('اتنسخت ✅'); return; }
+    const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('اتنسخت ✅'); } catch (er) { toast('مقدرتش أنسخ'); }
+    ta.remove();
+  }
+  // مرة واحدة: الأسئلة اللي كانت متعلّمة في "مين يكسب" قبل التحديث تتحط في تحدي لوحدها
+  (function migrateHistory() {
+    if (store.get('histMig1', false)) return;
+    const m = asked('whowins');
+    const ids = Object.keys(m).filter((id) => findQ('whowins', id)).sort((a, b) => (m[a] || 0) - (m[b] || 0));
+    if (ids.length) histPut({ id: 'hmig1', type: 'whowins', title: 'مين يكسب — اللي اتسأل قبل كدا', at: Date.now(), players: [], qs: ids.map((id) => ['whowins', id]) });
+    store.set('histMig1', true);
+  })();
 
   // ---------- الإعدادات ----------
   function accountPanel() {
