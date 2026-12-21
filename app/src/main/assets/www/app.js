@@ -17,6 +17,7 @@
     up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
     redo: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/>',
     next: '<path d="M15 6l-6 6 6 6"/>',
@@ -34,7 +35,7 @@
   // ---------- التحديات ----------
   const TYPES = {
     whowins: { title: 'مين يكسب', icon: 'trophy', desc: 'سؤال وإجابة — صح بنقطة وغلط بخصم', bank: () => window.BANK_WHOWINS || [] },
-    truths: { title: '٣ صح وواحدة غلط', icon: 'scale', desc: '٤ جمل، طلّع الغلطة وصححها', bank: () => window.BANK_TRUTHS || [] },
+    truths: { title: 'صح وغلط', icon: 'scale', desc: '٤ جمل، طلّع الغلطة وصححها', bank: () => window.BANK_TRUTHS || [] },
     whoami: { title: 'مين أنا؟', icon: 'search', desc: 'أدلة بتظهر واحد ورا التاني', bank: () => window.BANK_WHOAMI || [] },
     odd: { title: 'الصياد', icon: 'odd', desc: '٤ حاجات، اصطاد الغريب اللي ملوش مكان وسطهم', bank: () => window.BANK_ODD || [] },
     link: { title: 'كلمة السر', icon: 'link', desc: '٣ أدلة، اعرف الرابط اللي بينهم', bank: () => window.BANK_LINK || [] },
@@ -455,7 +456,8 @@
       return '<div class="it ' + (isAsked ? 'asked' : '') + '" data-id="' + q.id + '"><div class="top"><span class="dot ' + L.cls + '"></span><span class="q">' + qx(title) + '</span></div>' + ans +
         (more ? '<div class="more">' + more + '</div>' : '') +
         '<div class="meta"><span>' + (isAsked ? '<span class="asked-tag">' + timeAgo(m[q.id]) + '</span>' : L.key + ' · ' + esc(q.cat)) + '</span>' +
-        (isAsked ? '<button class="rb" data-reset="' + q.id + '">' + ic('redo') + ' رجّعه</button>' : '') + '</div></div>';
+        (isAsked ? '<button class="rb" data-reset="' + q.id + '">' + ic('redo') + ' رجّعه</button>'
+          : '<button class="rb mk" data-mark="' + q.id + '">' + ic('check') + ' علّم إنه اتسأل</button>') + '</div></div>';
     };
 
     app.innerHTML =
@@ -485,9 +487,16 @@
     app.querySelectorAll('.it').forEach((el) => {
       el.onclick = (e) => {
         const r = e.target.closest('[data-reset]');
+        const y = window.scrollY;
         if (r) {
           const mm = asked(type); delete mm[r.dataset.reset]; setAsked(type, mm);
-          toast('السؤال رجع للأسئلة اللي متسألتش'); renderBank(); return;
+          toast('السؤال رجع للأسئلة اللي متسألتش'); renderBank(); window.scrollTo(0, y); return;
+        }
+        const mk = e.target.closest('[data-mark]');
+        if (mk) {
+          // تعليم يدوي: السؤال ده اتسأل قبل كدا (برا التطبيق مثلًا) فمش هيطلع في اللعب
+          const mm = asked(type); mm[mk.dataset.mark] = Date.now(); setAsked(type, mm);
+          toast('اتعلّم إنه اتسأل ✅'); renderBank(); window.scrollTo(0, y); return;
         }
         if (type === 'whowins') return;
         bankOpen[el.dataset.id] = !bankOpen[el.dataset.id]; renderBank();

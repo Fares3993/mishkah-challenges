@@ -319,3 +319,4 @@ input::placeholder { color: var(--faint); }
 .tabs button { flex: 1 0 auto; white-space: nowrap; padding-inline: 12px; }
 @font-face { font-family: "AmiriQuran"; src: url("fonts/AmiriQuran.ttf"); font-weight: 400 700; }
 .qr { font-family: "AmiriQuran", serif; font-size: 1.12em; line-height: 2.1; font-weight: 400; }
+.it .rb.mk { background: transparent; color: var(--muted); }
