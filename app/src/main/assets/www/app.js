@@ -991,6 +991,9 @@
     const qs = e.qs.map(([t, id]) => [t, findQ(t, id)]).filter((x) => x[1]);
     const showType = qs.some((x) => x[0] !== qs[0][0]);
     const pl = (e.players || []).slice().sort((a, b) => b.score - a.score);
+    // الأسئلة اللي لسه متعلّمة إنها اتسألت من أسئلة التحدي ده
+    const still = qs.filter(([t, q]) => q.id in asked(t));
+    const stillN = still.length;
     app.innerHTML =
       '<div class="topbar"><button class="ib" id="back">' + ic('back') + '</button><h2>' + esc(e.title || T.title) + '</h2></div>' +
       '<div class="panel hsum"><div class="muted">' + fmtDate(e.at) + ' · ' + qs.length + ' سؤال</div>' +
@@ -999,7 +1002,9 @@
       '<div class="list hq">' + qs.map(([t, q], i) => '<div class="it"><div class="top"><span class="num">' + (i + 1) + '</span><span class="q">' +
         esc(qShare(t, q, '', false, showType).replace(/^\) /, '')).replace(/\n/g, '<br>') + '</span></div>' +
         (withAns ? '<div class="an">' + esc(qShare(t, q, '', true, false).split('\n   ✅ ').pop()).replace(/\n/g, '<br>') + '</div>' : '') + '</div>').join('') + '</div>' +
-      '<button class="btn ghost block" id="hDel" style="margin-top:12px;color:var(--bad)">' + ic('x') + ' امسحه من السجل</button>' +
+      (stillN ? '<button class="btn block" id="hBack" style="margin-top:12px">' + ic('redo') + ' رجّع أسئلة التحدي ده كأنها متسألتش (' + stillN + ')</button>'
+        : '<p class="hint" style="text-align:center">' + ic('check') + ' كل أسئلة التحدي ده متاحة تطلع في اللعب تاني.</p>') +
+      '<button class="btn ghost block" id="hDel" style="margin-top:8px;color:var(--bad)">' + ic('x') + ' امسحه من السجل</button>' +
       '<div class="spacer"></div>' +
       '<div class="dock ctrl"><button class="btn pri" id="hShare">' + ic('next') + ' شير</button><button class="btn" id="hCopy">' + ic('list') + ' انسخ</button></div>';
     on('back', () => go(histFrom));
@@ -1011,6 +1016,14 @@
       else copyText(txt);
     });
     on('hCopy', () => copyText(histText(e, withAns)));
+    on('hBack', async () => {
+      if (!(await confirmBox('ترجّع ' + stillN + ' سؤال من التحدي ده كأنهم متسألوش؟ هيرجعوا يطلعوا في اللعب تاني، والتحدي هيفضل في السجل.', 'رجّعهم', 'لأ'))) return;
+      const by = {};
+      still.forEach(([t, q]) => { (by[t] = by[t] || []).push(q.id); });
+      Object.keys(by).forEach((t) => { const m = asked(t); by[t].forEach((id) => { delete m[id]; }); setAsked(t, m); });
+      const y = window.scrollY; renderHist(); window.scrollTo(0, y);
+      toast('رجعوا ' + stillN + ' سؤال ✅');
+    });
     on('hDel', async () => {
       if (!(await confirmBox('تمسح التحدي ده من السجل؟ الأسئلة هتفضل متعلّمة إنها اتسألت.', 'امسحه', 'لأ'))) return;
       store.set('history', hist().filter((x) => x.id !== e.id));
