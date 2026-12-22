@@ -59,6 +59,7 @@
   const catOk = (q) => !catSel.length || (q.tags || [q.cat]).some((t) => catSel.indexOf(t) >= 0);
   const typesOf = (type) => (TYPES[type].mix ? BASE : [type]);
   const catCount = (type, c, sel) => typesOf(type).reduce((n, k) => n + TYPES[k].bank().filter((q) => {
+    if (q.off) return false;
     const tg = q.tags || [q.cat];
     return c ? tg.indexOf(c) >= 0 : (!sel.length || tg.some((t) => sel.indexOf(t) >= 0));
   }).length, 0);
@@ -133,7 +134,7 @@
   function remaining(type) {
     if (TYPES[type].mix) return BASE.reduce((n, k) => n + remaining(k), 0);
     const m = asked(type);
-    return TYPES[type].bank().filter((q) => !(q.id in m)).length;
+    return TYPES[type].bank().filter((q) => !q.off && !(q.id in m)).length;
   }
 
   // ---------- أدوات ----------
@@ -342,7 +343,7 @@
   // الخلطة: بتختار تحدي عشوائي (غير اللي قبله لو ينفع) وبتسحب منه سؤال عادي
   const seenKey = (t, id) => t + ':' + id;
   function nextMixQuestion(levelMode, lastLevel, lastType, seen) {
-    const inMode = (q) => (levelMode === 'mix' || q.level === levelMode) && catOk(q);
+    const inMode = (q) => !q.off && (levelMode === 'mix' || q.level === levelMode) && catOk(q);
     const has = BASE.filter((k) => TYPES[k].bank().some(inMode));
     if (!has.length) throw new Error('مفيش أسئلة');
     const fresh = has.filter((k) => { const m = asked(k); return TYPES[k].bank().some((q) => inMode(q) && !(q.id in m) && !seen.has(seenKey(k, q.id))); });
@@ -358,7 +359,7 @@
     const bank = TYPES[type].bank();
     if (!bank.length) throw new Error('مفيش أسئلة');
     let m = asked(type);
-    const inMode = (q) => (levelMode === 'mix' || q.level === levelMode) && catOk(q);
+    const inMode = (q) => !q.off && (levelMode === 'mix' || q.level === levelMode) && catOk(q);
     const fresh = (q) => !seen.has(seenKey(type, q.id));
     let pool = bank.filter((q) => inMode(q) && !(q.id in m) && fresh(q));
     let cycleReset = false;
@@ -792,7 +793,9 @@
     return q.a + ' ' + q.clues.join(' ');
   }
   function renderBank() {
-    const type = bankType, bank = TYPES[type].bank(), m = asked(type);
+    const type = bankType, m = asked(type);
+    // الأسئلة المتوقفة مابتظهرش في البنك إلا لو كانت اتسألت (عشان تقدر ترجّعها)
+    const bank = TYPES[type].bank().filter((q) => !q.off || q.id in m);
     const nAsked = bank.filter((q) => q.id in m).length;
     let list = bank;
     if (bankLevel !== 'all') list = list.filter((q) => q.level === bankLevel);
@@ -1102,7 +1105,7 @@
       accountPanel() +
       '<div class="panel"><h3>' + ic('book') + ' بنك الأسئلة</h3>' +
       BASE.map((k) => {
-        const n = TYPES[k].bank().length, r = remaining(k);
+        const am = asked(k), n = TYPES[k].bank().filter((q) => !q.off || q.id in am).length, r = remaining(k);
         return '<button class="row-link" data-type="' + k + '"><span class="ico">' + ic(TYPES[k].icon) + '</span><span class="tx"><b>' + TYPES[k].title + '</b><small>' + n + ' سؤال — فاضل ' + r + ' متسألوش</small></span><span class="chev">' + ic('chev') + '</span></button>';
       }).join('') +
       '<p class="hint">دوس على أي تحدي عشان تشوف كل الأسئلة بإجاباتها، وترجّع اللي اتسأل.</p></div>' +
