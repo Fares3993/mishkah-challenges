@@ -597,13 +597,26 @@
 
   // أول واحد يوصل 10 نقط يكسب التحدي على طول
   const WIN_SCORE = 10;
+  // لما حد ياخد نقطة (+) بنكشف الإجابة ثانية وبعدين ننقل للسؤال اللي بعده لوحدنا
   function score(i, d) {
-    if (game.ending) return;
-    game.players[i].score += d; game.history.push({ i, d }); markAsked(); renderGame({ i, d });
-    if (d > 0 && game.players[i].score >= WIN_SCORE) {
-      game.ending = true; game.reached = i;
-      setTimeout(() => { game.ending = false; if (screen === 'game') go('results'); }, 900);
+    const g = game;
+    if (g.ending || g.advancing) return;
+    g.players[i].score += d; g.history.push({ i, d }); markAsked();
+    if (d > 0 && g.players[i].score >= WIN_SCORE) {
+      renderGame({ i, d });
+      g.ending = true; g.reached = i;
+      setTimeout(() => { g.ending = false; if (screen === 'game' && game === g) go('results'); }, 900);
+      return;
     }
+    if (d > 0) {
+      const wait = g.revealed ? 800 : 1600;
+      g.revealed = true; g.advancing = true;
+      renderGame({ i, d });
+      const q = g.q;
+      setTimeout(() => { g.advancing = false; if (screen === 'game' && game === g && g.q === q) loadNext(); }, wait);
+      return;
+    }
+    renderGame({ i, d });
   }
   function undo() {
     const h = game.history.pop();
@@ -625,7 +638,8 @@
       return '<div class="ps ' + (lead ? 'lead' : '') + (hit ? (bumped.d > 0 ? ' fl-up' : ' fl-down') : '') + '">' +
         (lead ? '<span class="cr">' + ic('crown') + '</span>' : '') + avatar(p.name) + '<span class="nm">' + esc(p.name) + '</span>' +
         '<span class="sc ltr ' + (p.score < 0 ? 'neg' : '') + (hit ? ' bump' : '') + '">' + String(p.score).replace('-', '−') + '</span>' +
-        '<div class="ab"><button class="plus" data-i="' + i + '" data-d="1">+1</button><button class="minus" data-i="' + i + '" data-d="-1">−1</button></div></div>';
+        '<div class="ab' + (qt === 'whoami' ? ' three' : '') + '">' + (qt === 'whoami' ? '<button class="plus two" data-i="' + i + '" data-d="2">+2</button>' : '') +
+        '<button class="plus" data-i="' + i + '" data-d="1">+1</button><button class="minus" data-i="' + i + '" data-d="-1">−1</button></div></div>';
     }).join('') + '</div>';
 
     let body = '', ctrl = '';
@@ -655,8 +669,9 @@
           '<div class="clue"><span class="num">' + (i + 1) + '</span><span>' + esc(c) + '</span></div>').join('') + '</div>' +
           (g.revealed ? '<div class="ans"><small>أنا...</small><b>' + esc(q.a) + '</b></div>' + src : '') + '</div>';
       }
-      if (g.revealed) ctrl = '<button class="btn pri" id="next">السؤال اللي بعده ' + ic('next') + '</button>';
-      else if (qt === 'whoami' && g.clues < q.clues.length) ctrl = '<button class="btn pri" id="clue">' + ic('bulb') + ' الدليل اللي بعده</button><button class="btn" id="reveal">' + ic('eye') + ' اكشف</button>';
+      if (g.advancing) ctrl = '<button class="btn pri" disabled>' + ic('next') + ' السؤال اللي بعده...</button>';
+      else if (g.revealed) ctrl = '<button class="btn ghost wide" id="next">' + ic('next') + ' تخطّي — محدش جاوب</button>';
+      else if (qt === 'whoami' && g.clues < q.clues.length) ctrl = '<button class="btn pri" id="clue">' + ic('bulb') + ' الدليل اللي بعده</button><button class="btn" id="reveal">' + ic('eye') + ' اكشف</button><button class="btn ghost" id="next">تخطّي</button>';
       else ctrl = '<button class="btn pri" id="reveal">' + ic('eye') + (qt === 'truths' ? ' اكشف الغلط' : qt === 'odd' ? ' اكشف الغريب' : ' اكشف الإجابة') + '</button><button class="btn ghost" id="next">تخطّي</button>';
     }
 
@@ -679,7 +694,7 @@
     const last = game.history[game.history.length - 1];
     sheet('<div class="sh-goal">' + ic('trophy') + ' أول واحد يوصل ' + WIN_SCORE + ' نقط يكسب</div>' +
       '<button class="sh-it" data-a="undo"' + (last ? '' : ' disabled') + '>' + ic('undo') + ' تراجع عن آخر نقطة' +
-      (last ? ' <small>(' + esc(game.players[last.i].name) + ' ' + (last.d > 0 ? '+1' : '−1') + ')</small>' : '') + '</button>' +
+      (last ? ' <small>(' + esc(game.players[last.i].name) + ' ' + (last.d > 0 ? '+' + last.d : '−' + (-last.d)) + ')</small>' : '') + '</button>' +
       '<button class="sh-it bad" data-a="end">' + ic('flag') + ' إنهاء وشوف النتيجة</button>' +
       '<button class="sh-it" data-a="back">' + ic('next') + ' كمّل اللعب</button>', (el, close) => {
       el.querySelectorAll('[data-a]').forEach((b) => {
@@ -1000,7 +1015,8 @@
       (pl.length ? '<div class="hpl">' + pl.map((p) => '<span>' + avatar(p.name, 'xs') + esc(p.name) + ' <b class="ltr">' + p.score + '</b></span>').join('') + '</div>' : '') + '</div>' +
       '<button class="toggle' + (withAns ? ' on' : '') + '" id="ansT"><span class="sw"></span>مع الإجابات</button>' +
       '<div class="list hq">' + qs.map(([t, q], i) => '<div class="it"><div class="top"><span class="num">' + (i + 1) + '</span><span class="q">' +
-        esc(qShare(t, q, '', false, showType).replace(/^\) /, '')).replace(/\n/g, '<br>') + '</span></div>' +
+        esc(qShare(t, q, '', false, showType).replace(/^\) /, '')).replace(/\n/g, '<br>') + '</span>' +
+        '<button class="rm" data-rm="' + i + '" aria-label="شيل السؤال">' + ic('x') + '</button></div>' +
         (withAns ? '<div class="an">' + esc(qShare(t, q, '', true, false).split('\n   ✅ ').pop()).replace(/\n/g, '<br>') + '</div>' : '') + '</div>').join('') + '</div>' +
       (stillN ? '<button class="btn block" id="hBack" style="margin-top:12px">' + ic('redo') + ' رجّع أسئلة التحدي ده كأنها متسألتش (' + stillN + ')</button>'
         : '<p class="hint" style="text-align:center">' + ic('check') + ' كل أسئلة التحدي ده متاحة تطلع في اللعب تاني.</p>') +
@@ -1016,6 +1032,24 @@
       else copyText(txt);
     });
     on('hCopy', () => copyText(histText(e, withAns)));
+    app.querySelectorAll('[data-rm]').forEach((b) => {
+      b.onclick = async () => {
+        const [t, q] = qs[+b.dataset.rm];
+        if (!(await confirmBox('تشيل السؤال ده من التحدي وترجّعه كأنه متسألش؟ هيرجع يطلع في اللعب تاني.', 'شيله', 'لأ'))) return;
+        const m = asked(t); if (q.id in m) { delete m[q.id]; setAsked(t, m); }
+        const cur = hist().find((x) => x.id === e.id) || e;
+        const k = cur.qs.findIndex((x) => x[0] === t && x[1] === q.id);
+        if (k >= 0) cur.qs.splice(k, 1);
+        if (game && game.hist.id === cur.id) { game.hist.qs = cur.qs.slice(); }
+        const y = window.scrollY;
+        if (!cur.qs.length) {
+          store.set('history', hist().filter((x) => x.id !== cur.id));
+          const d = store.get('hdel', {}); d[cur.id] = Date.now(); store.set('hdel', d); cloudPushSoon();
+          toast('السؤال رجع — والتحدي اتشال من السجل لأنه فضي'); go('history'); return;
+        }
+        histPut(cur); renderHist(); window.scrollTo(0, y); toast('السؤال اتشال من التحدي ورجع ✅');
+      };
+    });
     on('hBack', async () => {
       if (!(await confirmBox('ترجّع ' + stillN + ' سؤال من التحدي ده كأنهم متسألوش؟ هيرجعوا يطلعوا في اللعب تاني، والتحدي هيفضل في السجل.', 'رجّعهم', 'لأ'))) return;
       const by = {};
