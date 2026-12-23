@@ -70,12 +70,34 @@
   };
 
   // ---------- التخزين ----------
+  // كل حساب ليه مساحته على الموبايل: اللاعيبة وصورهم والأسئلة اللي اتسألت وسجل التحديات.
+  // اللي مش داخل بحساب ليه مساحة لوحده (من غير بادئة). إعدادات زي عدد الأسئلة والصعوبة مشتركة للموبايل كله.
+  const PERSONAL = /^(asked_|resets_|used_|history$|hdel$|histMig|players$|selected$|photos$|syncedAt$)/;
+  let space = '';
+  const pk = (k, sp) => { sp = sp === undefined ? space : sp; return 'mishkah_' + (sp && PERSONAL.test(k) ? 'u_' + sp + '_' : '') + k; };
   const store = {
     get(k, def) {
-      try { const v = localStorage.getItem('mishkah_' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
+      try { const v = localStorage.getItem(pk(k)); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
     },
-    set(k, v) { localStorage.setItem('mishkah_' + k, JSON.stringify(v)); }
+    set(k, v) { localStorage.setItem(pk(k), JSON.stringify(v)); }
   };
+  const devSpaces = () => { try { return JSON.parse(localStorage.getItem('mishkah_spaces') || '[]'); } catch (e) { return []; } };
+  // بيدخل حساب: لو الحساب ده أول مرة يدخل على الموبايل ده، اللي اتلعب من غير حساب بيتنقل له.
+  // لو الحساب دخل قبل كدا على الموبايل، كل واحد بيفضل بحاجته.
+  function enterSpace(uid) {
+    const known = devSpaces();
+    if (uid && known.indexOf(uid) < 0) {
+      const guestKeys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf('mishkah_') === 0 && k.indexOf('mishkah_u_') !== 0 && PERSONAL.test(k.slice(8))) guestKeys.push(k);
+      }
+      guestKeys.forEach((k) => { localStorage.setItem(pk(k.slice(8), uid), localStorage.getItem(k)); localStorage.removeItem(k); });
+      known.push(uid); localStorage.setItem('mishkah_spaces', JSON.stringify(known));
+    }
+    space = uid || '';
+    photoCache = null;
+  }
 
   // الأسئلة اللي اتسألت: { id: وقت السؤال }
   function asked(type) {
@@ -216,6 +238,7 @@
   const canSync = () => !!(Bridge && Bridge.signIn);
   let account = null, syncState = '', pushTimer = null, syncing = false, syncAgain = false;
   try { account = canSync() && Bridge.user() ? JSON.parse(Bridge.user()) : null; } catch (e) { account = null; }
+  enterSpace(account && account.uid);
   const resets = (type) => store.get('resets_' + type, {});
   const localState = () => {
     const o = { v: 2, asked: {}, resets: {} };
@@ -290,6 +313,7 @@
   async function signIn() {
     try {
       account = JSON.parse(await nativeCall('signIn', [], 120000));
+      enterSpace(account.uid);
     } catch (e) {
       if (e.message !== 'cancelled') toast('مقدرتش أسجل الدخول — اتأكد من النت وجرب تاني', 3500);
       return;
@@ -299,9 +323,9 @@
     render();
   }
   async function signOut() {
-    if (!(await confirmBox('تخرج من حسابك؟ الأسئلة اللي اتسألت هتفضل على الموبايل ده ومحفوظة على حسابك.', 'اخرج', 'لأ'))) return;
+    if (!(await confirmBox('تخرج من حسابك؟ لاعيبتك وسجلك محفوظين على حسابك، وهيرجعوا أول ما تدخل تاني.', 'اخرج', 'لأ'))) return;
     try { await nativeCall('signOut', [], 15000); } catch (e) { /* نكمل */ }
-    account = null; syncState = ''; render(); toast('خرجت من حسابك');
+    account = null; syncState = ''; enterSpace(''); render(); toast('خرجت من حسابك');
   }
 
   const appVersion = () => (Bridge && Bridge.appVersion ? Bridge.appVersion() : (window.APP_VERSION || '0'));
